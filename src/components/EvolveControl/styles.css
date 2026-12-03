@@ -68,3 +68,48 @@
     animation: none;
   }
 }
+
+.evolve-control__switch {
+  appearance: none;
+  position: relative;
+  width: 2.6rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border-strong);
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.evolve-control__switch::after {
+  content: '';
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 1.05rem;
+  height: 1.05rem;
+  border-radius: 50%;
+  background: var(--color-text-muted);
+  transition:
+    transform 0.2s ease,
+    background 0.2s ease;
+}
+
+.evolve-control__switch:checked {
+  background: var(--color-accent-muted);
+}
+
+.evolve-control__switch:checked::after {
+  transform: translateX(1.1rem);
+  background: var(--color-accent-bright);
+}
+
+.evolve-control__switch:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.evolve-control__switch:focus-visible {
+  outline: 2px solid var(--color-accent-bright);
+  outline-offset: 2px;
+}

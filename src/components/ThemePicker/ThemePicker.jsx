@@ -1,75 +1,127 @@
-import { useContext, useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Context } from '../../context/context';
+import { useEffect, useRef, useState } from 'react';
+import { useTheme } from '../../context/theme';
 import { themes } from '../../ref/themes';
+import { ALL_SOUND_URLS } from '../../ref/sounds';
+import {
+  countOfflineSounds,
+  downloadForOffline,
+  prefersReducedData,
+} from '../../utils/cacheManager';
+import { notify } from '../../store/notifications';
+import { Sheet } from '../Sheet/Sheet';
 import './styles.css';
 
-export function ThemePicker() {
-  const { theme, setTheme } = useContext(Context);
-  const [isOpen, setIsOpen] = useState(false);
+/** Opt-in offline download of the whole sound library (~33 MB). */
+function OfflineSection() {
+  const [cached, setCached] = useState(null);
+  const [progress, setProgress] = useState(null);
+  const total = ALL_SOUND_URLS.length;
+  const reducedData = prefersReducedData();
 
   useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = e => {
-      if (e.key === 'Escape') setIsOpen(false);
-    };
-
-    document.body.style.overflow = 'hidden';
-    document.addEventListener('keydown', handleKeyDown);
-
+    let alive = true;
+    countOfflineSounds(ALL_SOUND_URLS).then(n => alive && setCached(n));
     return () => {
-      document.body.style.overflow = '';
-      document.removeEventListener('keydown', handleKeyDown);
+      alive = false;
     };
-  }, [isOpen]);
+  }, []);
 
-  const selectTheme = themeId => {
-    setTheme(themeId);
-    setIsOpen(false);
+  const download = async () => {
+    setProgress(0);
+    const { failed } = await downloadForOffline(ALL_SOUND_URLS, {
+      onProgress: done => setProgress(done),
+    });
+    setProgress(null);
+    setCached(await countOfflineSounds(ALL_SOUND_URLS));
+    if (failed > 0) notify(`${failed} sound(s) could not be downloaded`, { kind: 'error' });
+    else notify('All sounds are available offline', { kind: 'success' });
   };
 
-  const sheet =
-    isOpen &&
-    createPortal(
-      <div
-        className="theme-overlay"
-        onClick={() => setIsOpen(false)}
-        role="presentation"
-      >
-        <div
-          className="theme-sheet"
-          onClick={e => e.stopPropagation()}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="theme-sheet-title"
+  const complete = cached === total;
+
+  return (
+    <section className="settings-section" aria-labelledby="offline-title">
+      <h3 id="offline-title" className="settings-section__title">
+        Offline library
+      </h3>
+      <p className="theme-sheet__subtitle">
+        Sounds you play are kept for offline use. Download everything (~33 MB) to use the app
+        without a connection.
+        {reducedData && ' Your device asked to save data — prefer Wi-Fi.'}
+      </p>
+      <div className="settings-offline">
+        <span className="settings-offline__status">
+          {cached == null ? '…' : `${cached}/${total} sounds offline`}
+        </span>
+        <button
+          type="button"
+          className="settings-offline__btn"
+          onClick={download}
+          disabled={progress != null || complete}
         >
-          <div className="theme-sheet__header">
-            <h2 id="theme-sheet-title" className="theme-sheet__title">
-              Color theme
-            </h2>
-            <button
-              type="button"
-              className="theme-sheet__close"
-              onClick={() => setIsOpen(false)}
-              aria-label="Close"
-            >
-              <i className="fa-solid fa-xmark" aria-hidden="true" />
-            </button>
-          </div>
-          <p className="theme-sheet__subtitle">
-            Pick a cozy palette. Your choice is saved automatically.
-          </p>
+          {progress != null
+            ? `Downloading ${progress}/${total}…`
+            : complete
+              ? 'All set'
+              : 'Download all'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+export function ThemePicker() {
+  const { theme, setTheme } = useTheme();
+  const [isOpen, setIsOpen] = useState(false);
+  const closeRef = useRef(null);
+
+  return (
+    <>
+      <button
+        type="button"
+        className="theme-picker-trigger"
+        onClick={() => setIsOpen(true)}
+        aria-label="Settings: theme and offline library"
+        aria-expanded={isOpen}
+        title="Settings"
+      >
+        <i className="fa-solid fa-palette" aria-hidden="true" />
+      </button>
+      <Sheet
+        open={isOpen}
+        onClose={() => setIsOpen(false)}
+        labelledBy="theme-sheet-title"
+        overlayClassName="theme-overlay"
+        className="theme-sheet"
+        initialFocusRef={closeRef}
+      >
+        <div className="theme-sheet__header">
+          <h2 id="theme-sheet-title" className="theme-sheet__title">
+            Settings
+          </h2>
+          <button
+            ref={closeRef}
+            type="button"
+            className="theme-sheet__close"
+            onClick={() => setIsOpen(false)}
+            aria-label="Close"
+          >
+            <i className="fa-solid fa-xmark" aria-hidden="true" />
+          </button>
+        </div>
+        <section className="settings-section" aria-labelledby="theme-title">
+          <h3 id="theme-title" className="settings-section__title">
+            Color theme
+          </h3>
           <div className="theme-grid">
             {themes.map(item => {
               const isActive = theme === item.id;
-
               return (
                 <button
                   key={item.id}
                   type="button"
                   className={`theme-card${isActive ? ' theme-card--active' : ''}`}
-                  onClick={() => selectTheme(item.id)}
+                  onClick={() => setTheme(item.id)}
                   aria-pressed={isActive}
                 >
                   <span className="theme-card__swatches" aria-hidden="true">
@@ -92,24 +144,9 @@ export function ThemePicker() {
               );
             })}
           </div>
-        </div>
-      </div>,
-      document.body
-    );
-
-  return (
-    <>
-      <button
-        type="button"
-        className="theme-picker-trigger"
-        onClick={() => setIsOpen(true)}
-        aria-label="Change color theme"
-        aria-expanded={isOpen}
-        title="Change theme"
-      >
-        <i className="fa-solid fa-palette" aria-hidden="true" />
-      </button>
-      {sheet}
+        </section>
+        <OfflineSection />
+      </Sheet>
     </>
   );
 }

@@ -1,16 +1,17 @@
+import { soundUrl } from './sounds';
 /** Local music library used when Freesound API is unavailable. */
 export const LOCAL_MUSIC_TRACKS = [
   {
     id: 'chopin-local',
     title: 'Nocturne texture',
     author: 'Ambient Architect',
-    url: '/assets/sounds/chopin.mp3',
+    url: soundUrl('chopin'),
   },
   {
     id: 'piano-local',
     title: 'Soft piano',
     author: 'Ambient Architect',
-    url: '/assets/sounds/piano.mp3',
+    url: soundUrl('piano'),
   },
 ];
 

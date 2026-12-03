@@ -190,3 +190,131 @@
     min-height: 3.25rem;
   }
 }
+
+.saved-snap__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.1rem;
+  text-align: left;
+}
+
+.saved-snap__layers {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saved-snap__rename {
+  flex: 1;
+  display: flex;
+  padding: 0.4rem 0.6rem;
+}
+
+.saved-snap__rename-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.saved-snap__menu-wrap {
+  position: relative;
+  display: flex;
+}
+
+.saved-snap__menu {
+  position: absolute;
+  right: 0.25rem;
+  top: calc(100% + 0.25rem);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 13rem;
+  padding: 0.3rem;
+  background: var(--color-bg-mid);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md, 0.75rem);
+  box-shadow: var(--shadow-md);
+}
+
+.saved-snap__menu button {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.55rem 0.7rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.saved-snap__menu button:hover,
+.saved-snap__menu button:focus-visible {
+  background: var(--color-accent-soft);
+  outline: none;
+}
+
+.saved-snap__menu .saved-snap__menu-danger {
+  color: #ff9999;
+}
+
+.saved-snap__play:focus-visible,
+.saved-snap__share:focus-visible,
+.saved-snap__delete:focus-visible,
+.saved-snaps__io-btn:focus-visible,
+.saved-snaps-empty__link:focus-visible {
+  outline: 2px solid var(--color-accent-bright);
+  outline-offset: -2px;
+}
+
+.saved-snaps-empty p {
+  margin: 0 0 0.4rem;
+}
+
+.saved-snaps-empty__link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-accent-bright);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.saved-snaps__io {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+}
+
+.saved-snaps__io-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.saved-snaps__io-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

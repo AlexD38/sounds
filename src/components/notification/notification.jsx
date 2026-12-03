@@ -1,32 +1,52 @@
-import { useContext, useEffect, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
+import { dismissNotification, useNotification } from '../../store/notifications';
 import './styles.css';
-import { Context } from '../../context/context';
 
+/**
+ * Toast. Rendered as a manual popover so it sits in the browser top layer,
+ * above any open modal <dialog> sheet.
+ */
 export const Notification = () => {
-  const { notification } = useContext(Context);
-  const [iconLabel, setIconLabel] = useState('');
+  const notification = useNotification();
+  const ref = useRef(null);
 
-  useEffect(() => {
-    if (notification?.message) {
-      let icon = 'circle-info';
-      if (notification.message.includes('Successfully')) icon = 'check-circle';
-      else if (notification.message.includes('Now')) icon = 'music';
-      else if (notification.message.includes('cannot')) icon = 'ban';
-      else if (notification.message.includes('Goodnight')) icon = 'moon';
-      else if (notification.message.includes('minutes')) icon = 'stopwatch';
-      else if (notification.message.includes('saved')) icon = 'floppy-disk';
-      setIconLabel(icon);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof el.showPopover !== 'function') return;
+    try {
+      // Re-show to move it above sheets opened after it.
+      if (el.matches(':popover-open')) el.hidePopover();
+      el.showPopover();
+    } catch {
+      /* popover unsupported: plain fixed element */
     }
-  }, [notification]);
+  }, [notification?.id]);
+
+  if (!notification) return null;
 
   return (
-    notification && (
-      <div className="notification" role="status" aria-live="polite">
-        {iconLabel && (
-          <i className={`fa-solid fa-${iconLabel} notif-icon`} aria-hidden="true" />
-        )}
-        <span>{notification.message}</span>
-      </div>
-    )
+    <div
+      ref={ref}
+      popover="manual"
+      className="notification"
+      role="status"
+      aria-live="polite"
+      key={notification.id}
+    >
+      <i className={`fa-solid fa-${notification.icon} notif-icon`} aria-hidden="true" />
+      <span className="notification__message">{notification.message}</span>
+      {notification.action && (
+        <button
+          type="button"
+          className="notification__action"
+          onClick={() => {
+            notification.action.onClick();
+            dismissNotification();
+          }}
+        >
+          {notification.action.label}
+        </button>
+      )}
+    </div>
   );
 };

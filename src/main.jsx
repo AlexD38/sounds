@@ -12,6 +12,7 @@ import { getStoredTheme } from './ref/themes';
 import './index.css';
 import App from './App.jsx';
 import { ContextProvider } from './context/context.jsx';
+import { ThemeProvider } from './context/theme.jsx';
 import { clearDevServiceWorkers } from './devClearServiceWorker.js';
 
 document.documentElement.setAttribute('data-theme', getStoredTheme());
@@ -22,8 +23,10 @@ if (import.meta.env.DEV) {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <ContextProvider>
-      <App />
-    </ContextProvider>
+    <ThemeProvider>
+      <ContextProvider>
+        <App />
+      </ContextProvider>
+    </ThemeProvider>
   </StrictMode>
 );

@@ -1,0 +1,17 @@
+/* Reset native <dialog> chrome: the overlay class provides layout + backdrop. */
+.sheet-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: none;
+  color: inherit;
+  overflow: auto;
+}
+
+.sheet-dialog::backdrop {
+  background: transparent;
+}

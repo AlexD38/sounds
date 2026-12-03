@@ -1,4 +1,4 @@
-import { StopAll } from '../StopAll/StopAll';
+import { PlayPause } from '../PlayPause/PlayPause';
 import { SaveSnapshotMix } from '../SaveSnapshotMix/SaveSnapshotMix';
 import { Timer } from '../timer/Timer';
 import { EvolveControl } from '../EvolveControl/EvolveControl';
@@ -10,7 +10,7 @@ export function BottomBar({ installPromptEvent, onInstallClick }) {
     <>
       <nav className="bottom-bar" aria-label="Controls">
         <div className="bottom-bar__inner">
-          <StopAll />
+          <PlayPause />
           <SaveSnapshotMix />
           <ScenesSheetTrigger />
           <EvolveControl />

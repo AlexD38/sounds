@@ -212,33 +212,21 @@ export function fillPinkNoise(samples) {
   }
 }
 
-export function createWindNoiseBuffer(audioCtx, durationSec = 3) {
-  const sampleRate = audioCtx.sampleRate;
-  const sampleCount = Math.floor(sampleRate * durationSec);
-  const buffer = audioCtx.createBuffer(1, sampleCount, sampleRate);
-  fillPinkNoise(buffer.getChannelData(0));
-  return buffer;
-}
-
 // ---------------------------------------------------------------------------
 // 2) Graphe : toujours MAX_WIND_LAYERS slots (slots inutilisés = gain 0)
 // ---------------------------------------------------------------------------
 
 /**
+ * Pink-noise input (see src/audio/noise.js) → MAX_WIND_LAYERS filter slots.
  * @returns {{
- *   sourceNode: AudioBufferSourceNode,
  *   masterGain: GainNode,
  *   layerNodes: Array<{ highpass: BiquadFilterNode, lowpass: BiquadFilterNode, gain: GainNode }>
  * }}
  */
-export function buildWindLayerGraph(audioCtx, noiseBuffer, initialLayers) {
+export function buildWindLayerGraph(audioCtx, inputNode, initialLayers) {
   const layersConfig = Array.isArray(initialLayers)
     ? initialLayers
     : DEFAULT_WIND_PARAMS.layers;
-
-  const sourceNode = audioCtx.createBufferSource();
-  sourceNode.buffer = noiseBuffer;
-  sourceNode.loop = true;
 
   const masterGain = audioCtx.createGain();
   masterGain.gain.value = 0;
@@ -261,7 +249,7 @@ export function buildWindLayerGraph(audioCtx, noiseBuffer, initialLayers) {
     const gain = audioCtx.createGain();
     gain.gain.value = 0;
 
-    sourceNode.connect(highpass);
+    inputNode.connect(highpass);
     highpass.connect(lowpass);
     lowpass.connect(gain);
     gain.connect(masterGain);
@@ -269,7 +257,7 @@ export function buildWindLayerGraph(audioCtx, noiseBuffer, initialLayers) {
     layerNodes.push({ highpass, lowpass, gain });
   }
 
-  return { sourceNode, masterGain, layerNodes };
+  return { masterGain, layerNodes };
 }
 
 export function disconnectWindLayerGraph(layerNodes) {
@@ -383,7 +371,9 @@ export function startWindModulation({
   intervalRef.setMasterGain = value => {
     if (!masterGain || !audioCtx) return;
     const now = audioCtx.currentTime;
+    const current = masterGain.gain.value;
     masterGain.gain.cancelScheduledValues(now);
+    masterGain.gain.setValueAtTime(current, now);
     masterGain.gain.setTargetAtTime(Math.max(0, value), now, 0.05);
   };
 }

@@ -1,4 +1,12 @@
-import PaulStretch from 'paulstretch';
+/**
+ * Paulstretch wrapper.
+ * - The library is loaded on demand (dynamic import) — only Music uses it.
+ * - Results are cached per (source key, factor, window) so re-enabling
+ *   Stretch or cycling a 2-track playlist never recomputes.
+ * - Workers are required: we refuse rather than freeze the main thread.
+ */
+const STRETCH_CACHE_SIZE = 4;
+const stretchCache = new Map(); // key -> Promise<AudioBuffer>
 
 /** Milder defaults — ×8 on 20s OOM’d / froze browsers. */
 export const STRETCH_DEFAULTS = {
@@ -67,8 +75,48 @@ export async function stretchAudioBuffer(
     maxInputSeconds = STRETCH_DEFAULTS.maxInputSeconds,
     useWorkers = STRETCH_DEFAULTS.useWorkers,
     onProgress,
+    cacheKey,
   } = {}
 ) {
+  if (cacheKey) {
+    const key = `${cacheKey}|${stretchFactor}|${windowSize}|${maxInputSeconds}`;
+    const hit = stretchCache.get(key);
+    if (hit) {
+      onProgress?.(100);
+      return hit;
+    }
+    const job = stretchUncached(audioCtx, audioBuffer, {
+      stretchFactor,
+      windowSize,
+      maxInputSeconds,
+      useWorkers,
+      onProgress,
+    });
+    stretchCache.set(key, job);
+    if (stretchCache.size > STRETCH_CACHE_SIZE) {
+      stretchCache.delete(stretchCache.keys().next().value);
+    }
+    job.catch(() => stretchCache.delete(key));
+    return job;
+  }
+  return stretchUncached(audioCtx, audioBuffer, {
+    stretchFactor,
+    windowSize,
+    maxInputSeconds,
+    useWorkers,
+    onProgress,
+  });
+}
+
+async function stretchUncached(
+  audioCtx,
+  audioBuffer,
+  { stretchFactor, windowSize, maxInputSeconds, useWorkers, onProgress }
+) {
+  if (typeof Worker === 'undefined') {
+    throw new Error('Stretch needs Web Workers, which this browser blocks');
+  }
+  const { default: PaulStretch } = await import('paulstretch');
   const sliced = sliceBuffer(audioCtx, audioBuffer, maxInputSeconds);
   const input = toMono(audioCtx, sliced);
   const AudioCtxClass = window.AudioContext || window.webkitAudioContext;

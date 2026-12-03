@@ -1,9 +1,8 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Context } from '../../context/context';
 import { MoodGrid } from '../MoodPicker/MoodGrid';
 import { SavedSnapsList } from '../SavedSnaps/SavedSnapsList';
-import { buildShareUrl } from '../../utils/mixShare';
+import { Sheet } from '../Sheet/Sheet';
 import './mixes-sheet.css';
 import '../MoodPicker/styles.css';
 import './styles.css';
@@ -16,51 +15,19 @@ const SCENE_TABS = [
 const TAB_ORDER = { moods: 0, mixes: 1 };
 
 export function ScenesSheet() {
-  const {
-    savedSnaps,
-    scenesSheetOpen,
-    setScenesSheetOpen,
-    scenesSheetTab,
-    setScenesSheetTab,
-    setNotification,
-  } = useContext(Context);
+  const { savedMixes, scenesSheetOpen, setScenesSheetOpen, scenesSheetTab, setScenesSheetTab } =
+    useContext(Context);
   const closeButtonRef = useRef(null);
+  const tabRefs = useRef({});
   const [tab, setTab] = useState(scenesSheetTab || 'moods');
   const [direction, setDirection] = useState('forward');
-
-  const snapCount =
-    savedSnaps instanceof Map
-      ? savedSnaps.size
-      : new Map(savedSnaps ?? []).size;
+  const snapCount = savedMixes.length;
 
   useEffect(() => {
-    if (!scenesSheetOpen) return;
-    setTab(scenesSheetTab === 'mixes' ? 'mixes' : 'moods');
+    if (scenesSheetOpen) setTab(scenesSheetTab === 'mixes' ? 'mixes' : 'moods');
   }, [scenesSheetOpen, scenesSheetTab]);
 
-  useEffect(() => {
-    if (!scenesSheetOpen) return;
-
-    const handleKeyDown = event => {
-      if (event.key === 'Escape') setScenesSheetOpen(false);
-    };
-
-    document.body.style.overflow = 'hidden';
-    document.addEventListener('keydown', handleKeyDown);
-    closeButtonRef.current?.focus();
-
-    return () => {
-      document.body.style.overflow = '';
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [scenesSheetOpen, setScenesSheetOpen]);
-
   const close = () => setScenesSheetOpen(false);
-
-  const notify = (message, ms = 3000) => {
-    setNotification({ message });
-    setTimeout(() => setNotification(null), ms);
-  };
 
   const selectTab = next => {
     if (next === tab) return;
@@ -69,126 +36,100 @@ export function ScenesSheet() {
     setScenesSheetTab(next);
   };
 
-  if (!scenesSheetOpen) return null;
+  // WAI-ARIA tabs: arrow keys move between tabs.
+  const onTabKeyDown = event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const ids = SCENE_TABS.map(t => t.id);
+    const index = ids.indexOf(tab);
+    let nextIndex = index;
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % ids.length;
+    if (event.key === 'ArrowLeft') nextIndex = (index - 1 + ids.length) % ids.length;
+    if (event.key === 'Home') nextIndex = 0;
+    if (event.key === 'End') nextIndex = ids.length - 1;
+    selectTab(ids[nextIndex]);
+    tabRefs.current[ids[nextIndex]]?.focus();
+  };
 
-  return createPortal(
-    <div className="mixes-overlay" onClick={close} role="presentation">
-      <div
-        className="mixes-sheet scenes-sheet"
-        onClick={event => event.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="scenes-sheet-title"
-      >
-        <div className="mixes-sheet__header">
-          <div>
-            <h2 id="scenes-sheet-title" className="mixes-sheet__title">
-              Scenes
-            </h2>
-            <p className="mixes-sheet__subtitle">
-              Moods and saved mixes.
-            </p>
-          </div>
-          <div className="mixes-sheet__header-actions">
-            {snapCount > 0 && (
-              <span className="mixes-sheet__count">{snapCount}</span>
-            )}
-            <button
-              ref={closeButtonRef}
-              type="button"
-              className="mixes-sheet__close"
-              onClick={close}
-              aria-label="Close scenes"
-            >
-              <i className="fa-solid fa-xmark" aria-hidden="true" />
-            </button>
-          </div>
+  return (
+    <Sheet
+      open={scenesSheetOpen}
+      onClose={close}
+      labelledBy="scenes-sheet-title"
+      overlayClassName="mixes-overlay"
+      className="mixes-sheet scenes-sheet"
+      initialFocusRef={closeButtonRef}
+    >
+      <div className="mixes-sheet__header">
+        <div>
+          <h2 id="scenes-sheet-title" className="mixes-sheet__title">
+            Scenes
+          </h2>
+          <p className="mixes-sheet__subtitle">Moods and saved mixes.</p>
         </div>
-
-        <div
-          className="scenes-sheet__tabs"
-          role="tablist"
-          aria-label="Scene sections"
-        >
-          {SCENE_TABS.map(item => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              id={`scenes-tab-${item.id}`}
-              aria-selected={tab === item.id}
-              aria-controls="scenes-panel"
-              className={`scenes-sheet__tab${tab === item.id ? ' scenes-sheet__tab--active' : ''}`}
-              onClick={() => selectTab(item.id)}
-            >
-              <i className={`fa-solid fa-${item.icon}`} aria-hidden="true" />
-              {item.label}
-              {item.id === 'mixes' && snapCount > 0 && (
-                <span className="scenes-sheet__tab-count">{snapCount}</span>
-              )}
-            </button>
-          ))}
-        </div>
-
-        <div className="scenes-sheet__scroll">
-          <div
-            className={`scenes-sheet__panels scenes-sheet__panels--${direction}`}
+        <div className="mixes-sheet__header-actions">
+          {snapCount > 0 && <span className="mixes-sheet__count">{snapCount}</span>}
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="mixes-sheet__close"
+            onClick={close}
+            aria-label="Close scenes"
           >
-            <div
-              key={tab}
-              id="scenes-panel"
-              role="tabpanel"
-              aria-labelledby={`scenes-tab-${tab}`}
-              className="scenes-sheet__panel"
-            >
-              {tab === 'moods' ? (
-                <MoodGrid onSelect={close} />
-              ) : (
-                <SavedSnapsList
-                  onLoad={close}
-                  onShare={async snap => {
-                    const url = buildShareUrl(snap);
-                    try {
-                      await navigator.clipboard.writeText(url);
-                      notify(`Link for "${snap.title}" copied`);
-                    } catch {
-                      notify('Could not copy link');
-                    }
-                  }}
-                />
-              )}
-            </div>
+            <i className="fa-solid fa-xmark" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      <div className="scenes-sheet__tabs" role="tablist" aria-label="Scene sections">
+        {SCENE_TABS.map(item => (
+          <button
+            key={item.id}
+            ref={el => {
+              tabRefs.current[item.id] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`scenes-tab-${item.id}`}
+            aria-selected={tab === item.id}
+            aria-controls="scenes-panel"
+            tabIndex={tab === item.id ? 0 : -1}
+            className={`scenes-sheet__tab${tab === item.id ? ' scenes-sheet__tab--active' : ''}`}
+            onClick={() => selectTab(item.id)}
+            onKeyDown={onTabKeyDown}
+          >
+            <i className={`fa-solid fa-${item.icon}`} aria-hidden="true" />
+            {item.label}
+            {item.id === 'mixes' && snapCount > 0 && (
+              <span className="scenes-sheet__tab-count">{snapCount}</span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      <div className="scenes-sheet__scroll">
+        <div className={`scenes-sheet__panels scenes-sheet__panels--${direction}`}>
+          <div
+            key={tab}
+            id="scenes-panel"
+            role="tabpanel"
+            aria-labelledby={`scenes-tab-${tab}`}
+            className="scenes-sheet__panel"
+          >
+            {tab === 'moods' ? <MoodGrid onSelect={close} /> : <SavedSnapsList onLoad={close} />}
           </div>
         </div>
       </div>
-    </div>,
-    document.body
+    </Sheet>
   );
 }
 
-const SCENE_ACTIVE_TYPES = new Set([
-  'mood',
-  'saved',
-  'random',
-  'shared',
-  'weather',
-]);
+const SCENE_ACTIVE_TYPES = new Set(['mood', 'saved', 'random', 'shared', 'weather', 'capsule']);
 
 export function ScenesSheetTrigger() {
-  const {
-    savedSnaps,
-    openScenesSheet,
-    scenesSheetOpen,
-    activeMix,
-  } = useContext(Context);
-
-  const snapCount =
-    savedSnaps instanceof Map
-      ? savedSnaps.size
-      : new Map(savedSnaps ?? []).size;
-
-  const isActive =
-    scenesSheetOpen || SCENE_ACTIVE_TYPES.has(activeMix?.type);
+  const { savedMixes, openScenesSheet, scenesSheetOpen, activeMix } = useContext(Context);
+  const snapCount = savedMixes.length;
+  const isActive = scenesSheetOpen || SCENE_ACTIVE_TYPES.has(activeMix?.type);
 
   return (
     <div className="bar-action-wrapper">

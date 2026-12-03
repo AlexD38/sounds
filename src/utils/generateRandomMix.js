@@ -1,4 +1,5 @@
 import { config } from '../ref/random.config';
+import { notify } from '../store/notifications';
 import { hasFreesoundApiKey } from '../ref/localMusic';
 import { randomWindParams } from '../ref/windPresets';
 import { isWindCreator } from './windCreator';
@@ -17,9 +18,9 @@ function pickSpeed(supportsSpeed) {
 }
 
 /**
- * Build and apply a random mix via loadMix / setNotification from context.
+ * Build and apply a random mix via the context's loadMix.
  */
-export function generateRandomMix({ loadMix, setNotification }) {
+export function generateRandomMix({ loadMix }) {
   const numberOfPlayersArr = [2, 2, 3, 4];
   const randomSnapTitle = [];
   const selectedPlayers = { players: [] };
@@ -86,22 +87,11 @@ export function generateRandomMix({ loadMix, setNotification }) {
 
   const finalTitle = [...adjectives, noun].join(' ');
 
-  const result = new Map();
-  result.set(finalTitle, selectedPlayers);
-
   loadMix({
-    label: finalTitle,
-    snapMap: result,
+    mix: { title: finalTitle, players: selectedPlayers.players },
     activeMix: { type: 'random', label: finalTitle },
   });
-
-  setNotification({
-    message: `Now playing a random mix`,
-  });
-
-  setTimeout(() => {
-    setNotification(null);
-  }, 3000);
+  notify('Now playing a random mix', { kind: 'music' });
 
   return finalTitle;
 }

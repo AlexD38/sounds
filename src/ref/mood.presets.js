@@ -1,3 +1,4 @@
+import { notify } from '../store/notifications';
 import { calmWindParams, breezeWindParams } from './windPresets';
 
 export const moodPresets = [
@@ -123,3 +124,13 @@ export const getMoodPresetById = id =>
 
 export const getMoodPresetByLabel = label =>
   moodPresets.find(mood => mood.label === label);
+
+/** Load a mood preset through the context's loadMix. */
+export function loadMoodPreset(mood, loadMix, { notifyUser = true, fadeDuration } = {}) {
+  loadMix({
+    mix: { title: mood.label, players: mood.players },
+    activeMix: { type: 'mood', id: mood.id, label: mood.label },
+    fadeDuration,
+  });
+  if (notifyUser) notify(`Now playing "${mood.label}" mood`, { kind: 'music' });
+}

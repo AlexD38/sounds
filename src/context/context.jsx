@@ -1,249 +1,334 @@
-import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import localforage from 'localforage';
+/**
+ * Mix orchestration context: loading mixes, stop / pause, saved mixes,
+ * Evolve, sleep timer, shared links and sheet UI state.
+ *
+ * High-frequency state lives outside React context on purpose:
+ *   - live per-player settings → src/store/mixStore.js
+ *   - toasts                   → src/store/notifications.js
+ *   - audio context state      → src/utils/masterBus.js
+ * so slider moves never re-render the provider's consumers.
+ */
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { CROSSFADE_DURATION } from '../ref/mix.constants';
-import { config } from '../ref/random.config';
-import { LOCAL_MUSIC_TRACKS } from '../ref/localMusic';
+import { dropLegacyAudioStore } from '../utils/cacheManager';
 import {
-  THEME_IDS,
-  THEME_STORAGE_KEY,
-  getStoredTheme,
-  getThemeById,
-} from '../ref/themes';
-import { cacheManager } from '../utils/cacheManager';
-import { resumeSharedAudioContext } from '../utils/masterBus';
+  cancelSleepFade,
+  getMasterBusSnapshot,
+  pauseOutput,
+  resumeSharedAudioContext,
+  scheduleSleepFade,
+  subscribeMasterBus,
+} from '../utils/masterBus';
+import { clearShareParamFromUrl, readSharedMixFromLocation } from '../utils/mixShare';
 import {
-  clearShareParamFromUrl,
-  readSharedMixFromLocation,
-} from '../utils/mixShare';
-import {
-  evolveMix,
-  formatEvolveInterval,
+  EVOLVE_FADE_SEC,
+  computeEvolvedMix,
+  loadEvolveSettings,
   nextEvolveDelayMs,
+  normalizeEvolveSettings,
+  saveEvolveSettings,
+  formatEvolveInterval,
 } from '../utils/evolveMix';
+import {
+  loadSavedMixes,
+  newMixId,
+  normalizeStoredMix,
+  persistSavedMixes,
+} from '../utils/mixStorage';
+import { getMixSnapshot, getPlayingEntries } from '../store/mixStore';
+import { notify } from '../store/notifications';
+import { useMediaSession } from '../audio/mediaSession';
+import { useSleepTimer } from './useSleepTimer';
 
-// Crée le contexte
 // eslint-disable-next-line react-refresh/only-export-components
-export const Context = createContext();
+export const Context = createContext(null);
 
-const toSavedSnapsMap = data => {
-  if (data instanceof Map) return data;
-  if (Array.isArray(data)) return new Map(data);
-  return new Map();
-};
-
-// Crée le provider
 export function ContextProvider({ children }) {
-  const [theme, setThemeState] = useState(getStoredTheme);
-  const [snapshotMix, setSnapshotMix] = useState(new Map());
-  const [notification, setNotification] = useState(null);
-  const [savedSnaps, setSavedSnaps] = useState(new Map());
-  const [loadASnap, setLoadASnap] = useState(false);
-  const [playingSnap, setPlayingSnap] = useState(null);
-  const [stopAll, setStopAll] = useState(false);
-  const [randomSnap, setRandomSnap] = useState(null);
+  // --- mix loading ---------------------------------------------------------
+  /** { version, mix: { title, players }, fadeDuration } — players react to `version`. */
+  const [pendingMix, setPendingMix] = useState(null);
   const [mixTransition, setMixTransition] = useState(false);
   const [activeMix, setActiveMix] = useState(null);
-  const [scenesSheetOpen, setScenesSheetOpen] = useState(false);
-  const [scenesSheetTab, setScenesSheetTab] = useState('moods');
-  /** Override fade-out duration (seconds) for the next stop-all, e.g. sleep timer. */
-  const [stopFadeDuration, setStopFadeDuration] = useState(null);
-  /** Fade length (seconds) for the mix currently being loaded. */
-  const [mixFadeDuration, setMixFadeDuration] = useState(null);
-  const [evolveEnabled, setEvolveEnabledState] = useState(false);
-
-  const snapshotMixRef = useRef(snapshotMix);
-  useEffect(() => {
-    snapshotMixRef.current = snapshotMix;
-  }, [snapshotMix]);
-
-  const evolveEnabledRef = useRef(evolveEnabled);
-  useEffect(() => {
-    evolveEnabledRef.current = evolveEnabled;
-  }, [evolveEnabled]);
-
-  const evolveTimerRef = useRef(null);
-
-  // Warm IndexedDB cache for local library (best-effort, after idle)
-  useEffect(() => {
-    const titles = config
-      .map(p => p.title)
-      .filter(t => t !== 'whiteNoise' && t !== 'music' && t !== 'windCreator');
-    LOCAL_MUSIC_TRACKS.forEach(track => titles.push(track.id.replace('-local', '')));
-
-    const run = () => {
-      cacheManager.warmLibrary(titles).catch(() => {});
-    };
-
-    if (typeof requestIdleCallback === 'function') {
-      const id = requestIdleCallback(run, { timeout: 8000 });
-      return () => cancelIdleCallback(id);
-    }
-    const timer = setTimeout(run, 2500);
-    return () => clearTimeout(timer);
-  }, []);
-
-  // Load snaps from localforage on initial mount
-  useEffect(() => {
-    const getSavedSnaps = async () => {
-      const previouslySavedSnaps = await localforage.getItem('savedSnapshots');
-      if (previouslySavedSnaps) {
-        setSavedSnaps(toSavedSnapsMap(previouslySavedSnaps));
-      }
-    };
-
-    getSavedSnaps();
-  }, []);
-
-  // Function to update state and persist to localforage
-  const updateAndPersistSavedSnaps = async newSnaps => {
-    setSavedSnaps(newSnaps);
-    await localforage.setItem(
-      'savedSnapshots',
-      Array.from(newSnaps.entries())
-    );
-  };
-
-  const registerPlayerSituation = (title, obj) => {
-    setSnapshotMix(prevSnapshotMix => {
-      const newSnapshotMix = new Map(prevSnapshotMix);
-      const currentPlayerData = newSnapshotMix.get(title) || {};
-      const updatedPlayerData = { ...currentPlayerData, ...obj };
-      newSnapshotMix.set(title, updatedPlayerData);
-      return newSnapshotMix;
-    });
-  };
-
+  /** { version, fadeSeconds } — players stop when `version` changes. */
+  const [stopRequest, setStopRequest] = useState(null);
   const mixTransitionTimeoutRef = useRef(null);
+  const versionRef = useRef(0);
 
-  const applyTheme = useCallback(themeId => {
-    document.documentElement.setAttribute('data-theme', themeId);
+  const audio = useSyncExternalStore(subscribeMasterBus, getMasterBusSnapshot);
+  const isPaused = audio.userPaused;
 
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      meta.setAttribute('content', getThemeById(themeId).metaColor);
-    }
-  }, []);
-
-  const setTheme = useCallback(
-    themeId => {
-      if (!THEME_IDS.includes(themeId)) return;
-
-      setThemeState(themeId);
-      applyTheme(themeId);
-
-      try {
-        localStorage.setItem(THEME_STORAGE_KEY, themeId);
-      } catch {
-        // localStorage may be unavailable
-      }
-    },
-    [applyTheme]
-  );
-
-  useEffect(() => {
-    applyTheme(theme);
-  }, [theme, applyTheme]);
-
-  const clearActiveMix = useCallback(() => {
-    setActiveMix(null);
-  }, []);
-
-  const openScenesSheet = useCallback((tab = 'moods') => {
-    setScenesSheetTab(tab === 'mixes' ? 'mixes' : 'moods');
-    setScenesSheetOpen(true);
-  }, []);
-
-  const loadMix = useCallback(({ label, snapMap, activeMix: mixMeta, fadeDuration }) => {
-    if (mixTransitionTimeoutRef.current) {
-      clearTimeout(mixTransitionTimeoutRef.current);
-    }
-
-    const hasCustomFade =
-      typeof fadeDuration === 'number' && fadeDuration > 0;
+  const loadMix = useCallback(({ mix, activeMix: mixMeta, fadeDuration }) => {
+    if (!mix?.players?.length) return;
+    clearTimeout(mixTransitionTimeoutRef.current);
+    const hasCustomFade = typeof fadeDuration === 'number' && fadeDuration > 0;
     const fadeSec = hasCustomFade ? fadeDuration : CROSSFADE_DURATION;
 
-    setMixFadeDuration(hasCustomFade ? fadeDuration : null);
+    versionRef.current += 1;
+    setPendingMix({
+      version: versionRef.current,
+      mix,
+      fadeDuration: hasCustomFade ? fadeDuration : null,
+    });
     setMixTransition(true);
-    setRandomSnap(snapMap ?? null);
-    setPlayingSnap(label);
-    setLoadASnap(true);
-    setStopAll(false);
     setActiveMix(mixMeta ?? null);
 
     mixTransitionTimeoutRef.current = setTimeout(() => {
       setMixTransition(false);
-      setLoadASnap(false);
-      setMixFadeDuration(null);
       mixTransitionTimeoutRef.current = null;
     }, fadeSec * 1000);
   }, []);
 
+  const clearActiveMix = useCallback(() => setActiveMix(null), []);
+  const setActiveMixFromSave = useCallback(
+    saved => setActiveMix({ type: 'saved', id: saved.id, label: saved.title }),
+    []
+  );
+
+  // --- evolve --------------------------------------------------------------
+  const [evolveEnabled, setEvolveEnabledState] = useState(false);
+  const [evolveSettings, setEvolveSettingsState] = useState(loadEvolveSettings);
+  const evolveEnabledRef = useRef(false);
+  const evolveSettingsRef = useRef(evolveSettings);
+  const evolveTimerRef = useRef(null);
+  const activeMixRef = useRef(activeMix);
+  const isPausedRef = useRef(isPaused);
+  const sleepTimerRef = useRef(null);
+  useEffect(() => {
+    activeMixRef.current = activeMix;
+  }, [activeMix]);
+  useEffect(() => {
+    isPausedRef.current = isPaused;
+  }, [isPaused]);
+
   const clearEvolveTimer = useCallback(() => {
-    if (evolveTimerRef.current) {
-      clearTimeout(evolveTimerRef.current);
-      evolveTimerRef.current = null;
-    }
+    clearTimeout(evolveTimerRef.current);
+    evolveTimerRef.current = null;
   }, []);
 
   const scheduleEvolveTick = useCallback(() => {
     clearEvolveTimer();
     if (!evolveEnabledRef.current) return;
-
-    const delay = nextEvolveDelayMs();
     evolveTimerRef.current = setTimeout(() => {
       evolveTimerRef.current = null;
       if (!evolveEnabledRef.current) return;
-      const snap = snapshotMixRef.current;
-      const hasPlaying = Array.from(snap.values()).some(p => p?.isPlaying);
-      if (!hasPlaying) {
-        scheduleEvolveTick();
-        return;
+      // Never evolve while paused or when nothing plays: just wait.
+      if (!isPausedRef.current) {
+        const current = activeMixRef.current;
+        const evolved = computeEvolvedMix(
+          getMixSnapshot(),
+          evolveSettingsRef.current,
+          current?.label ?? 'Mix'
+        );
+        if (evolved) {
+          loadMix({
+            mix: evolved,
+            activeMix: {
+              ...(current ?? { type: 'random' }),
+              label: evolved.title,
+              evolved: true,
+            },
+            fadeDuration: EVOLVE_FADE_SEC,
+          });
+        }
       }
-
-      evolveMix({
-        snapshotMix: snap,
-        loadMix,
-        setNotification,
-        silent: true,
-      });
       scheduleEvolveTick();
-    }, delay);
+    }, nextEvolveDelayMs(evolveSettingsRef.current));
   }, [clearEvolveTimer, loadMix]);
+
+  const disableEvolve = useCallback(() => {
+    evolveEnabledRef.current = false;
+    setEvolveEnabledState(false);
+    clearEvolveTimer();
+  }, [clearEvolveTimer]);
 
   const setEvolveEnabled = useCallback(
     enabled => {
-      const next = Boolean(enabled);
-      setEvolveEnabledState(next);
-      evolveEnabledRef.current = next;
-      if (!next) {
-        clearEvolveTimer();
-        setNotification({ message: 'The current mix will no longer evolve' });
-        setTimeout(() => setNotification(null), 3000);
+      if (!enabled) {
+        disableEvolve();
+        notify('The current mix will no longer evolve', { kind: 'evolve' });
         return;
       }
-
-      const hasPlaying = Array.from(snapshotMixRef.current.values()).some(
-        p => p?.isPlaying
-      );
-      if (!hasPlaying) {
-        setEvolveEnabledState(false);
-        evolveEnabledRef.current = false;
-        setNotification({ message: 'Play something first to evolve it' });
-        setTimeout(() => setNotification(null), 3000);
+      if (getPlayingEntries().length === 0) {
+        notify('Play something first to evolve it', { kind: 'evolve' });
         return;
       }
-
-      setNotification({
-        message: `Evolve on · ${formatEvolveInterval()}`,
+      evolveEnabledRef.current = true;
+      setEvolveEnabledState(true);
+      notify(`Evolve on · ${formatEvolveInterval(evolveSettingsRef.current)}`, {
+        kind: 'evolve',
       });
-      setTimeout(() => setNotification(null), 3000);
       scheduleEvolveTick();
     },
-    [clearEvolveTimer, scheduleEvolveTick]
+    [disableEvolve, scheduleEvolveTick]
   );
 
-  // Shared mix from ?mix= URL: never autoplay — show a "Listen" prompt so
-  // playback starts from a user gesture (autoplay policy + safety).
+  const setEvolveSettings = useCallback(
+    patch => {
+      const next = normalizeEvolveSettings({ ...evolveSettingsRef.current, ...patch });
+      evolveSettingsRef.current = next;
+      setEvolveSettingsState(next);
+      saveEvolveSettings(next);
+      if (evolveEnabledRef.current) scheduleEvolveTick();
+    },
+    [scheduleEvolveTick]
+  );
+
+  // --- stop / pause ----------------------------------------------------------
+  const stopAll = useCallback(
+    ({ fadeSeconds = null, keepTimer = false } = {}) => {
+      setStopRequest(prev => ({ version: (prev?.version ?? 0) + 1, fadeSeconds }));
+      setActiveMix(null);
+      disableEvolve();
+      if (!keepTimer) sleepTimerRef.current?.cancel({ silent: true });
+      if (isPausedRef.current) resumeSharedAudioContext();
+    },
+    [disableEvolve]
+  );
+
+  const pause = useCallback(() => pauseOutput(), []);
+  const resume = useCallback(() => resumeSharedAudioContext(), []);
+
+  // --- sleep timer -------------------------------------------------------------
+  const onSleepExpire = useCallback(() => {
+    stopAll({ fadeSeconds: 0.3, keepTimer: true });
+    // Restore the bus level once players are gone.
+    setTimeout(cancelSleepFade, 800);
+    notify('Goodnight — sounds have faded out', { kind: 'sleep', duration: 4000 });
+  }, [stopAll]);
+
+  const sleepTimer = useSleepTimer({
+    scheduleFade: scheduleSleepFade,
+    cancelFade: cancelSleepFade,
+    onFadeStart: disableEvolve,
+    onExpire: onSleepExpire,
+  });
+  useEffect(() => {
+    sleepTimerRef.current = sleepTimer;
+  }, [sleepTimer]);
+
+  // --- saved mixes ---------------------------------------------------------------
+  const [savedMixes, setSavedMixes] = useState([]);
+  const savedMixesRef = useRef(savedMixes);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadSavedMixes()
+      .then(mixes => {
+        if (!cancelled) {
+          savedMixesRef.current = mixes;
+          setSavedMixes(mixes);
+        }
+      })
+      .catch(err => {
+        console.error('Could not load saved mixes', err);
+        notify('Saved mixes could not be loaded on this device', { kind: 'error' });
+      });
+    dropLegacyAudioStore();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /** Apply a change, persist it, and roll back + report if storage fails. */
+  const commitMixes = useCallback(async updater => {
+    const previous = savedMixesRef.current;
+    const next = updater(previous);
+    savedMixesRef.current = next;
+    setSavedMixes(next);
+    try {
+      await persistSavedMixes(next);
+      return true;
+    } catch (err) {
+      console.error('Saving mixes failed', err);
+      savedMixesRef.current = previous;
+      setSavedMixes(previous);
+      notify('Could not save — storage is full or unavailable', { kind: 'error' });
+      return false;
+    }
+  }, []);
+
+  const saveMix = useCallback(
+    async ({ title, players, replaceId }) => {
+      const now = Date.now();
+      const mix = normalizeStoredMix({
+        id: replaceId ?? newMixId(),
+        title,
+        players,
+        createdAt: now,
+        updatedAt: now,
+      });
+      if (!mix) return null;
+      const ok = await commitMixes(list => {
+        if (replaceId) {
+          return list.map(m => (m.id === replaceId ? { ...mix, createdAt: m.createdAt } : m));
+        }
+        return [mix, ...list];
+      });
+      return ok ? mix : null;
+    },
+    [commitMixes]
+  );
+
+  const renameMix = useCallback(
+    (id, title) =>
+      commitMixes(list =>
+        list.map(m =>
+          m.id === id ? (normalizeStoredMix({ ...m, title, updatedAt: Date.now() }) ?? m) : m
+        )
+      ),
+    [commitMixes]
+  );
+
+  const updateMixPlayers = useCallback(
+    (id, players) =>
+      commitMixes(list =>
+        list.map(m =>
+          m.id === id ? (normalizeStoredMix({ ...m, players, updatedAt: Date.now() }) ?? m) : m
+        )
+      ),
+    [commitMixes]
+  );
+
+  /** Deletes a mix and returns an undo function. */
+  const deleteMix = useCallback(
+    async id => {
+      const index = savedMixesRef.current.findIndex(m => m.id === id);
+      const removed = savedMixesRef.current[index];
+      if (!removed) return null;
+      await commitMixes(list => list.filter(m => m.id !== id));
+      return () =>
+        commitMixes(list => {
+          if (list.some(m => m.id === id)) return list;
+          const copy = [...list];
+          copy.splice(Math.min(index, copy.length), 0, removed);
+          return copy;
+        });
+    },
+    [commitMixes]
+  );
+
+  const importMixes = useCallback(
+    mixes =>
+      commitMixes(list => {
+        const now = Date.now();
+        const imported = mixes
+          .map(m => normalizeStoredMix({ ...m, id: newMixId(), createdAt: now, updatedAt: now }))
+          .filter(Boolean);
+        return [...imported, ...list];
+      }),
+    [commitMixes]
+  );
+
+  // --- shared link ---------------------------------------------------------------
+  // Never autoplay a ?mix= link: show a "Listen" prompt (user gesture + safety).
   const [pendingSharedMix, setPendingSharedMix] = useState(null);
   useEffect(() => {
     try {
@@ -251,8 +336,7 @@ export function ContextProvider({ children }) {
       if (shared) setPendingSharedMix(shared);
     } catch (err) {
       console.warn('Ignoring invalid shared mix link:', err);
-      setNotification({ message: 'Could not open shared mix link.' });
-      setTimeout(() => setNotification(null), 4000);
+      notify('Could not open shared mix link.', { kind: 'error', duration: 4000 });
     } finally {
       clearShareParamFromUrl();
     }
@@ -263,91 +347,104 @@ export function ContextProvider({ children }) {
     if (!shared) return;
     setPendingSharedMix(null);
     await resumeSharedAudioContext();
-    const snapMap = new Map();
-    snapMap.set(shared.title, shared);
-    loadMix({
-      label: shared.title,
-      snapMap,
-      activeMix: { type: 'shared', label: shared.title },
-    });
+    loadMix({ mix: shared, activeMix: { type: 'shared', label: shared.title } });
   }, [loadMix, pendingSharedMix]);
 
   const dismissSharedMix = useCallback(() => setPendingSharedMix(null), []);
 
-  useEffect(() => {
-    return () => {
-      if (mixTransitionTimeoutRef.current) {
-        clearTimeout(mixTransitionTimeoutRef.current);
-      }
-      if (evolveTimerRef.current) {
-        clearTimeout(evolveTimerRef.current);
-      }
-    };
+  // --- sheets ----------------------------------------------------------------------
+  const [scenesSheetOpen, setScenesSheetOpen] = useState(false);
+  const [scenesSheetTab, setScenesSheetTab] = useState('moods');
+  const openScenesSheet = useCallback((tab = 'moods') => {
+    setScenesSheetTab(tab === 'mixes' ? 'mixes' : 'moods');
+    setScenesSheetOpen(true);
   }, []);
 
-  const providerValue = useMemo(
+  // --- lock screen / headset controls --------------------------------------------------
+  useMediaSession({
+    title: activeMix?.label,
+    isPaused,
+    onPlay: resume,
+    onPause: pause,
+    onStop: stopAll,
+  });
+
+  useEffect(
+    () => () => {
+      clearTimeout(mixTransitionTimeoutRef.current);
+      clearTimeout(evolveTimerRef.current);
+    },
+    []
+  );
+
+  const value = useMemo(
     () => ({
-      theme,
-      setTheme,
-      snapshotMix,
-      registerPlayerSituation,
-      notification,
-      setNotification,
-      setSavedSnaps: updateAndPersistSavedSnaps,
-      savedSnaps,
-      loadASnap,
-      setLoadASnap,
-      playingSnap,
-      setPlayingSnap,
-      stopAll,
-      setStopAll,
-      stopFadeDuration,
-      setStopFadeDuration,
-      mixFadeDuration,
-      randomSnap,
-      setRandomSnap,
+      pendingMix,
+      loadMix,
       mixTransition,
       activeMix,
-      setActiveMix,
+      clearActiveMix,
+      setActiveMixFromSave,
+      stopRequest,
+      stopAll,
+      isPaused,
+      needsGesture: audio.needsGesture,
+      masterVolume: audio.masterVolume,
+      pause,
+      resume,
+      savedMixes,
+      saveMix,
+      renameMix,
+      updateMixPlayers,
+      deleteMix,
+      importMixes,
+      evolveEnabled,
+      setEvolveEnabled,
+      evolveSettings,
+      setEvolveSettings,
+      sleepTimer,
+      pendingSharedMix,
+      acceptSharedMix,
+      dismissSharedMix,
       scenesSheetOpen,
       setScenesSheetOpen,
       scenesSheetTab,
       setScenesSheetTab,
       openScenesSheet,
-      loadMix,
-      clearActiveMix,
-      evolveEnabled,
-      setEvolveEnabled,
-      pendingSharedMix,
-      acceptSharedMix,
-      dismissSharedMix,
     }),
     [
-      theme,
-      snapshotMix,
-      notification,
-      savedSnaps,
-      loadASnap,
-      playingSnap,
-      stopAll,
-      stopFadeDuration,
-      mixFadeDuration,
-      randomSnap,
+      pendingMix,
+      loadMix,
       mixTransition,
       activeMix,
-      scenesSheetOpen,
-      scenesSheetTab,
-      loadMix,
       clearActiveMix,
-      openScenesSheet,
-      setTheme,
+      setActiveMixFromSave,
+      stopRequest,
+      stopAll,
+      isPaused,
+      audio.needsGesture,
+      audio.masterVolume,
+      pause,
+      resume,
+      savedMixes,
+      saveMix,
+      renameMix,
+      updateMixPlayers,
+      deleteMix,
+      importMixes,
       evolveEnabled,
       setEvolveEnabled,
+      evolveSettings,
+      setEvolveSettings,
+      sleepTimer,
       pendingSharedMix,
       acceptSharedMix,
       dismissSharedMix,
+      scenesSheetOpen,
+      scenesSheetTab,
+      openScenesSheet,
     ]
   );
 
-  return <Context.Provider value={providerValue}>{children}</Context.Provider>;
+  return <Context.Provider value={value}>{children}</Context.Provider>;
 }

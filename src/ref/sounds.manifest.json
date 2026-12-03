@@ -1,0 +1,121 @@
+{
+  "birdWoods": {
+    "loop": true,
+    "loopFrames": 7938000,
+    "sampleRate": 44100
+  },
+  "book": {
+    "loop": true,
+    "loopFrames": 3515328,
+    "sampleRate": 48000
+  },
+  "bowl": {
+    "loop": false
+  },
+  "cat": {
+    "loop": true,
+    "loopFrames": 2668944,
+    "sampleRate": 48000
+  },
+  "chatter": {
+    "loop": true,
+    "loopFrames": 4238832,
+    "sampleRate": 48000
+  },
+  "chopin": {
+    "loop": false
+  },
+  "city": {
+    "loop": true,
+    "loopFrames": 8640000,
+    "sampleRate": 48000
+  },
+  "crow": {
+    "loop": true,
+    "loopFrames": 2447594,
+    "sampleRate": 44100
+  },
+  "fire": {
+    "loop": true,
+    "loopFrames": 1959231,
+    "sampleRate": 44100
+  },
+  "forest": {
+    "loop": true,
+    "loopFrames": 7938000,
+    "sampleRate": 44100
+  },
+  "heavyRain": {
+    "loop": true,
+    "loopFrames": 6147918,
+    "sampleRate": 44100
+  },
+  "home": {
+    "loop": true,
+    "loopFrames": 6416550,
+    "sampleRate": 44100
+  },
+  "lake": {
+    "loop": true,
+    "loopFrames": 6085800,
+    "sampleRate": 44100
+  },
+  "lightRain": {
+    "loop": true,
+    "loopFrames": 3542094,
+    "sampleRate": 44100
+  },
+  "market": {
+    "loop": true,
+    "loopFrames": 6552000,
+    "sampleRate": 48000
+  },
+  "morning": {
+    "loop": true,
+    "loopFrames": 5529294,
+    "sampleRate": 44100
+  },
+  "night": {
+    "loop": true,
+    "loopFrames": 7938000,
+    "sampleRate": 44100
+  },
+  "ocean": {
+    "loop": true,
+    "loopFrames": 7938000,
+    "sampleRate": 44100
+  },
+  "piano": {
+    "loop": false
+  },
+  "scary": {
+    "loop": true,
+    "loopFrames": 3436360,
+    "sampleRate": 44100
+  },
+  "spring": {
+    "loop": true,
+    "loopFrames": 2481102,
+    "sampleRate": 44100
+  },
+  "thunder": {
+    "loop": true,
+    "loopFrames": 1158595,
+    "sampleRate": 44100
+  },
+  "train": {
+    "loop": true,
+    "loopFrames": 3452976,
+    "sampleRate": 48000
+  },
+  "village": {
+    "loop": true,
+    "loopFrames": 7938000,
+    "sampleRate": 44100
+  },
+  "writing": {
+    "loop": true,
+    "loopFrames": 1692288,
+    "sampleRate": 48000
+  }
+}

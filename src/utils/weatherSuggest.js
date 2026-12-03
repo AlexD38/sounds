@@ -1,6 +1,7 @@
 import { getMoodPresetById } from '../ref/mood.presets';
 import { cacheSunTimes } from './dayPeriod';
 import { fetchWithTimeout } from './fetchWithTimeout';
+import { notify } from '../store/notifications';
 
 const WEATHER_CACHE_KEY = 'aa-weather-cache';
 const CACHE_TTL_MS = 45 * 60 * 1000;
@@ -186,21 +187,18 @@ export async function fetchWeatherSuggestion() {
   return { ...payload, mood };
 }
 
-export function loadMoodFromSuggestion(suggestion, { loadMix, setNotification }) {
+export function loadMoodFromSuggestion(suggestion, { loadMix }) {
   const mood = suggestion.mood;
-  const snap = new Map();
-  snap.set(mood.label, { title: mood.label, players: mood.players });
   loadMix({
-    label: mood.label,
-    snapMap: snap,
+    mix: { title: mood.label, players: mood.players },
     activeMix: {
       type: 'weather',
       id: mood.id,
       label: suggestion.suggestionLabel || mood.label,
     },
   });
-  setNotification({
-    message: `${suggestion.conditionLabel} → ${suggestion.suggestionLabel}`,
+  notify(`${suggestion.conditionLabel} → ${suggestion.suggestionLabel}`, {
+    kind: 'music',
+    duration: 4000,
   });
-  setTimeout(() => setNotification(null), 4000);
 }

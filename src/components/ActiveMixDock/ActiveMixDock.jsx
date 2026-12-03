@@ -1,5 +1,9 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { Context } from '../../context/context';
+import { getPlayingEntries, useMixSnapshot } from '../../store/mixStore';
+import { setMasterVolume } from '../../utils/masterBus';
+import { shareMix } from '../../utils/shareMix';
+import { lockScroll } from '../../utils/scrollLock';
 import { getMoodPresetById } from '../../ref/mood.presets';
 import { formatPlayerLabel } from '../../utils/formatPlayerLabel';
 import { formatEvolveInterval } from '../../utils/evolveMix';
@@ -26,12 +30,15 @@ const DOCK_HINT_KEY = 'dock-hint-shown';
 
 export function ActiveMixDock() {
   const {
-    snapshotMix,
     activeMix,
     mixTransition,
     openScenesSheet,
     evolveEnabled,
+    evolveSettings,
+    masterVolume,
+    stopAll,
   } = useContext(Context);
+  const snapshotMix = useMixSnapshot();
   const [isExpanded, setIsExpanded] = useState(false);
   const [showHint, setShowHint] = useState(false);
 
@@ -73,11 +80,11 @@ export function ActiveMixDock() {
       if (event.key === 'Escape') setIsExpanded(false);
     };
 
-    document.body.style.overflow = 'hidden';
+    const unlock = lockScroll();
     document.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      document.body.style.overflow = '';
+      unlock();
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isExpanded]);
@@ -98,7 +105,7 @@ export function ActiveMixDock() {
       <span className="active-mix-dock__context-text">
         <span className="active-mix-dock__context-type">
           {evolveEnabled
-            ? `Evolving · ${formatEvolveInterval()}`
+            ? `Evolving · ${formatEvolveInterval(evolveSettings)}`
             : mixTypeLabel}
         </span>
         <span className="active-mix-dock__context-label">{activeMix.label}</span>
@@ -148,6 +155,47 @@ export function ActiveMixDock() {
           </>
         )}
         <div id="active-mix-portal" className="active-mix-dock__cards" />
+        {isExpanded && playingCount > 0 && (
+          <div className="dock-sheet__footer">
+            <label className="dock-sheet__master" title="Master volume">
+              <i className="fa-solid fa-volume-low" aria-hidden="true" />
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.01"
+                value={masterVolume}
+                onChange={e => setMasterVolume(e.currentTarget.value)}
+                aria-label="Master volume"
+              />
+              <i className="fa-solid fa-volume-high" aria-hidden="true" />
+            </label>
+            <div className="dock-sheet__footer-actions">
+              <button
+                type="button"
+                className="dock-sheet__footer-btn"
+                onClick={() =>
+                  shareMix({
+                    title: activeMix?.label || 'My mix',
+                    players: getPlayingEntries(snapshotMix),
+                  })
+                }
+              >
+                <i className="fa-solid fa-share-nodes" aria-hidden="true" /> Share
+              </button>
+              <button
+                type="button"
+                className="dock-sheet__footer-btn dock-sheet__footer-btn--danger"
+                onClick={() => {
+                  stopAll();
+                  setIsExpanded(false);
+                }}
+              >
+                <i className="fa-solid fa-stop" aria-hidden="true" /> Stop all
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {showMixChip &&
@@ -165,7 +213,7 @@ export function ActiveMixDock() {
             className={contextClassName}
             aria-label={`${mixTypeLabel}: ${activeMix.label}${
               evolveEnabled
-                ? `, evolving ${formatEvolveInterval()}`
+                ? `, evolving ${formatEvolveInterval(evolveSettings)}`
                 : ''
             }`}
           >

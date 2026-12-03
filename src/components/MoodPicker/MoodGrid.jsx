@@ -1,6 +1,7 @@
 import { useContext, useState } from 'react';
 import { Context } from '../../context/context';
-import { moodPresets } from '../../ref/mood.presets';
+import { loadMoodPreset, moodPresets } from '../../ref/mood.presets';
+import { notify } from '../../store/notifications';
 import {
   getMoodOfDayHint,
   getMoodOfTheDay,
@@ -29,29 +30,19 @@ const SPECIAL_MOODS = [
 ];
 
 export function MoodGrid({ onSelect }) {
-  const { loadMix, setNotification, activeMix } = useContext(Context);
+  const { loadMix, activeMix } = useContext(Context);
   const [weatherLoading, setWeatherLoading] = useState(false);
 
   const moodOfDay = getMoodOfTheDay();
   const moodHint = getMoodOfDayHint(moodOfDay);
 
   const loadMood = mood => {
-    const snap = new Map();
-    snap.set(mood.label, { title: mood.label, players: mood.players });
-
-    loadMix({
-      label: mood.label,
-      snapMap: snap,
-      activeMix: { type: 'mood', id: mood.id, label: mood.label },
-    });
-
-    setNotification({ message: `Now playing "${mood.label}" mood` });
-    setTimeout(() => setNotification(null), 3000);
+    loadMoodPreset(mood, loadMix);
     onSelect?.(mood);
   };
 
   const loadRandom = () => {
-    generateRandomMix({ loadMix, setNotification });
+    generateRandomMix({ loadMix });
     onSelect?.({ id: 'random' });
   };
 
@@ -60,11 +51,10 @@ export function MoodGrid({ onSelect }) {
     setWeatherLoading(true);
     try {
       const suggestion = await fetchWeatherSuggestion();
-      loadMoodFromSuggestion(suggestion, { loadMix, setNotification });
+      loadMoodFromSuggestion(suggestion, { loadMix });
       onSelect?.({ id: 'weather' });
     } catch (err) {
-      setNotification({ message: describeWeatherError(err) });
-      setTimeout(() => setNotification(null), 4500);
+      notify(describeWeatherError(err), { kind: 'error', duration: 4500 });
     } finally {
       setWeatherLoading(false);
     }

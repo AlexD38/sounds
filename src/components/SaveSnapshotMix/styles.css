@@ -187,3 +187,16 @@
     transform: translateY(0);
   }
 }
+
+.snapshot-modal__conflict p {
+  margin: 0.75rem 0 0;
+  font-size: 0.85rem;
+  color: var(--color-warm);
+}
+
+.snapshot-modal__input:focus-visible,
+.snapshot-modal__btn:focus-visible,
+.snapshot-modal__close:focus-visible {
+  outline: 2px solid var(--color-accent-bright);
+  outline-offset: 2px;
+}

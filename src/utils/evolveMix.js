@@ -3,6 +3,59 @@ import { hasFreesoundApiKey } from '../ref/localMusic';
 import { randomWindParams } from '../ref/windPresets';
 import { isWindCreator } from './windCreator';
 
+/** Fade length for an evolve mute, play (add) or swap. Pivot layers are untouched. */
+export const EVOLVE_FADE_SEC = 10;
+
+export const EVOLVE_SPEEDS = {
+  slow: { label: 'Slow', min: 90, max: 180 },
+  normal: { label: 'Normal', min: 40, max: 90 },
+  fast: { label: 'Fast', min: 20, max: 45 },
+};
+
+export const EVOLVE_SCOPES = {
+  mood: { label: 'Stay in the mood', description: 'Only sounds with the same character' },
+  explore: { label: 'Explore', description: 'Any sound from the library' },
+};
+
+export const DEFAULT_EVOLVE_SETTINGS = Object.freeze({
+  scope: 'mood',
+  speed: 'normal',
+  maxLayers: 3,
+});
+
+export const EVOLVE_MAX_LAYERS_RANGE = [2, 5];
+
+const EVOLVE_SETTINGS_KEY = 'aa-evolve-settings';
+
+export function loadEvolveSettings() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(EVOLVE_SETTINGS_KEY) || 'null');
+    return normalizeEvolveSettings(raw);
+  } catch {
+    return { ...DEFAULT_EVOLVE_SETTINGS };
+  }
+}
+
+export function normalizeEvolveSettings(raw) {
+  const [minLayers, maxLayersCap] = EVOLVE_MAX_LAYERS_RANGE;
+  const maxLayers = Number(raw?.maxLayers);
+  return {
+    scope: EVOLVE_SCOPES[raw?.scope] ? raw.scope : DEFAULT_EVOLVE_SETTINGS.scope,
+    speed: EVOLVE_SPEEDS[raw?.speed] ? raw.speed : DEFAULT_EVOLVE_SETTINGS.speed,
+    maxLayers: Number.isFinite(maxLayers)
+      ? Math.min(maxLayersCap, Math.max(minLayers, Math.round(maxLayers)))
+      : DEFAULT_EVOLVE_SETTINGS.maxLayers,
+  };
+}
+
+export function saveEvolveSettings(settings) {
+  try {
+    localStorage.setItem(EVOLVE_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    /* ignore */
+  }
+}
+
 function pickVolume() {
   return 0.55 + Math.random() * 0.9;
 }
@@ -23,14 +76,9 @@ function buildPlayerEntry(targetedPlayer) {
     volume: pickVolume(),
     filter: isWindCreator(targetedPlayer.title) ? 900 : pickFilter(),
   };
-
   const speed = pickSpeed(targetedPlayer.speed);
   if (speed != null) entry.speed = speed;
-
-  if (isWindCreator(targetedPlayer.title)) {
-    entry.windParams = randomWindParams();
-  }
-
+  if (isWindCreator(targetedPlayer.title)) entry.windParams = randomWindParams();
   return entry;
 }
 
@@ -54,147 +102,89 @@ function snapshotPlayingEntries(snapshotMix) {
   return playing;
 }
 
-function getPool() {
-  return config.filter(player => {
-    if (player.title === 'music') return hasFreesoundApiKey();
-    return true;
+const isAvailable = player => player.title !== 'music' || hasFreesoundApiKey();
+
+/** Tags shared by the current layers define the mix "family". */
+export function mixFamilyTags(playing) {
+  const counts = new Map();
+  for (const entry of playing) {
+    const sound = config.find(s => s.title === entry.playerTitle);
+    for (const tag of sound?.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+  return new Set(counts.keys());
+}
+
+export function getPool(playing = [], scope = 'explore') {
+  const all = config.filter(isAvailable);
+  if (scope !== 'mood' || playing.length === 0) return all;
+  const family = mixFamilyTags(playing);
+  // "eerie" sounds only join a mix that is already eerie.
+  const pool = all.filter(sound => {
+    if (sound.tags?.includes('eerie') && !family.has('eerie')) return false;
+    return sound.tags?.some(tag => family.has(tag));
   });
+  return pool.length > 0 ? pool : all;
 }
 
 function nudgeEntry(entry) {
   const next = { ...entry, volume: pickVolume() };
-  if (isWindCreator(entry.playerTitle)) {
-    next.windParams = randomWindParams();
-  } else {
-    next.filter = pickFilter();
-  }
+  if (isWindCreator(entry.playerTitle)) next.windParams = randomWindParams();
+  else next.filter = pickFilter();
   return next;
 }
 
-const MAX_LAYERS = 3;
-
-/** Fade length for an evolve mute, play (add) or swap. Pivot layers are untouched. */
-export const EVOLVE_FADE_SEC = 10;
+/** Strip a previous " · evolved" suffix so labels don't stack. */
+export function evolvedLabel(baseLabel) {
+  const base = String(baseLabel || 'Mix').replace(/ · evolved$/, '');
+  return `${base} · evolved`;
+}
 
 /**
- * Evolve the current mix with a stable pivot layer.
- * Always keeps ≥1 unchanged player so ambience carries over.
- * Applies a single step (add, mute or swap one layer) — never all at once.
- * Size stays within 1–MAX_LAYERS. One layer is allowed for a single step;
- * the next tick always adds, so evolve never stays stuck on one player.
+ * Evolve the current mix with a stable pivot layer: one step at a time (add,
+ * mute, swap or nudge one layer), size kept within 1–maxLayers.
+ * @returns {{ title: string, players: object[] } | null}
  */
-export function evolveMix({
-  snapshotMix,
-  loadMix,
-  setNotification,
-  silent = false,
-}) {
+export function computeEvolvedMix(snapshotMix, settings = DEFAULT_EVOLVE_SETTINGS, baseLabel) {
+  const { scope, maxLayers } = normalizeEvolveSettings(settings);
   const playing = snapshotPlayingEntries(snapshotMix);
+  if (playing.length === 0) return null;
 
-  if (playing.length === 0) {
-    if (!silent) {
-      setNotification({ message: 'Play something first to evolve it' });
-      setTimeout(() => setNotification(null), 3000);
-    }
-    return null;
-  }
-
-  const pool = getPool();
+  const pool = getPool(playing, scope);
   const nextPlayers = playing.map(p => ({ ...p }));
-
-  const freePool = pool.filter(
-    p => !nextPlayers.some(n => n.playerTitle === p.title)
-  );
-  const pickFree = () =>
-    freePool[Math.floor(Math.random() * freePool.length)];
+  const freePool = pool.filter(p => !nextPlayers.some(n => n.playerTitle === p.title));
+  const pickFree = () => freePool[Math.floor(Math.random() * freePool.length)];
+  const pickIndexExcept = except => {
+    const candidates = nextPlayers.map((_, i) => i).filter(i => i !== except);
+    return candidates[Math.floor(Math.random() * candidates.length)];
+  };
 
   if (nextPlayers.length === 1) {
-    // One layer is the pivot. Always grow so the next mix is not stuck at 1.
-    if (freePool.length > 0) {
-      nextPlayers.push(buildPlayerEntry(pickFree()));
-    } else {
-      nextPlayers[0] = nudgeEntry(nextPlayers[0]);
-    }
-  } else if (nextPlayers.length > MAX_LAYERS) {
-    // Above the cap: drop one non-pivot layer until we are back within range.
+    if (freePool.length > 0) nextPlayers.push(buildPlayerEntry(pickFree()));
+    else nextPlayers[0] = nudgeEntry(nextPlayers[0]);
+  } else if (nextPlayers.length > maxLayers) {
     const pivotIdx = Math.floor(Math.random() * nextPlayers.length);
-    const candidates = [];
-    for (let i = 0; i < nextPlayers.length; i++) {
-      if (i !== pivotIdx) candidates.push(i);
-    }
-    const targetIdx =
-      candidates[Math.floor(Math.random() * candidates.length)];
-    nextPlayers.splice(targetIdx, 1);
+    nextPlayers.splice(pickIndexExcept(pivotIdx), 1);
   } else {
-    // Pick a pivot that never changes (same player + params).
     const pivotIdx = Math.floor(Math.random() * nextPlayers.length);
-
-    const candidates = [];
-    for (let i = 0; i < nextPlayers.length; i++) {
-      if (i !== pivotIdx) candidates.push(i);
-    }
-    const targetIdx =
-      candidates[Math.floor(Math.random() * candidates.length)];
-
-    const actions = [];
-    // Mute may land on a single layer; the following tick adds one back.
-    if (nextPlayers.length > 1) actions.push('mute');
+    const targetIdx = pickIndexExcept(pivotIdx);
+    const actions = ['mute'];
     if (freePool.length > 0) actions.push('swap');
-    if (nextPlayers.length < MAX_LAYERS && freePool.length > 0) {
-      actions.push('add');
-    }
-    const action =
-      actions.length > 0
-        ? actions[Math.floor(Math.random() * actions.length)]
-        : 'nudge';
-
-    if (action === 'mute') {
-      nextPlayers.splice(targetIdx, 1);
-    } else if (action === 'swap') {
-      nextPlayers[targetIdx] = buildPlayerEntry(pickFree());
-    } else if (action === 'add') {
-      nextPlayers.push(buildPlayerEntry(pickFree()));
-    } else {
-      nextPlayers[targetIdx] = nudgeEntry(nextPlayers[targetIdx]);
-    }
+    if (nextPlayers.length < maxLayers && freePool.length > 0) actions.push('add');
+    const action = actions[Math.floor(Math.random() * actions.length)];
+    if (action === 'mute') nextPlayers.splice(targetIdx, 1);
+    else if (action === 'swap') nextPlayers[targetIdx] = buildPlayerEntry(pickFree());
+    else if (action === 'add') nextPlayers.push(buildPlayerEntry(pickFree()));
   }
 
-  if (nextPlayers.length === 0) {
-    nextPlayers.push(
-      buildPlayerEntry(pool[Math.floor(Math.random() * pool.length)])
-    );
-  }
-
-  const label = 'Evolved mix';
-  const snapMap = new Map();
-  snapMap.set(label, { title: label, players: nextPlayers });
-
-  loadMix({
-    label,
-    snapMap,
-    activeMix: { type: 'random', label },
-    fadeDuration: EVOLVE_FADE_SEC,
-  });
-
-  if (!silent) {
-    setNotification({ message: 'Mix evolved' });
-    setTimeout(() => setNotification(null), 3000);
-  }
-
-  return label;
+  return { title: evolvedLabel(baseLabel), players: nextPlayers };
 }
 
-/** Random delay range between evolve steps (seconds). */
-export const EVOLVE_INTERVAL_MIN = 40;
-export const EVOLVE_INTERVAL_MAX = 90;
-
-export function nextEvolveDelayMs() {
-  const sec =
-    EVOLVE_INTERVAL_MIN +
-    Math.random() * (EVOLVE_INTERVAL_MAX - EVOLVE_INTERVAL_MIN);
-  return Math.round(sec * 1000);
+export function nextEvolveDelayMs(settings = DEFAULT_EVOLVE_SETTINGS) {
+  const { min, max } = EVOLVE_SPEEDS[normalizeEvolveSettings(settings).speed];
+  return Math.round((min + Math.random() * (max - min)) * 1000);
 }
 
-export function formatEvolveInterval() {
-  return `every ${EVOLVE_INTERVAL_MIN}–${EVOLVE_INTERVAL_MAX}s`;
+export function formatEvolveInterval(settings = DEFAULT_EVOLVE_SETTINGS) {
+  const { min, max } = EVOLVE_SPEEDS[normalizeEvolveSettings(settings).speed];
+  return `every ${min}–${max}s`;
 }
