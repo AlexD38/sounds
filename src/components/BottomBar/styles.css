@@ -426,7 +426,7 @@
 
 /* Panel opened from a top button (sleep timer). */
 .bar-panel--top {
-  top: calc(9.1rem + env(safe-area-inset-top, 0px));
+  top: calc(var(--top-panel-offset) + env(safe-area-inset-top, 0px));
   bottom: auto;
   animation: bar-panel-top-in 0.25s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
@@ -434,7 +434,7 @@
 @media (min-width: 600px) {
   .bar-panel--top {
     left: auto;
-    right: 1rem;
+    right: calc(1.75rem + var(--top-action-size));
     transform: none;
     animation-name: bar-panel-top-in-desktop;
   }
@@ -461,3 +461,4 @@
     transform: none;
   }
 }
+

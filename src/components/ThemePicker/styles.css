@@ -1,13 +1,9 @@
 .theme-picker-trigger {
-  position: fixed;
-  top: calc(0.85rem + env(safe-area-inset-top, 0px));
-  right: 1rem;
-  z-index: 60;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: var(--top-action-size);
+  height: var(--top-action-size);
   padding: 0;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-full);
@@ -33,7 +29,7 @@
 }
 
 .theme-picker-trigger i {
-  font-size: 0.9rem;
+  font-size: var(--top-action-icon);
   color: inherit;
 }
 

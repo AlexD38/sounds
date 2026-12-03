@@ -67,10 +67,7 @@ function App() {
     <div className="app">
       <header
         className="app-header"
-        style={{
-          opacity: headerOpacity,
-          pointerEvents: headerOpacity < 0.05 ? 'none' : 'auto',
-        }}
+        style={{ '--brand-opacity': headerOpacity }}
       >
         <h1 className={`app-header__brand${titleShort ? ' app-header__brand--short' : ''}`}>
           <span className="visually-hidden">Ambient Architect</span>
@@ -88,11 +85,13 @@ function App() {
             </span>
           )}
         </h1>
+        <div className="top-actions">
+          <Timer />
+          <ZenButton onEnter={() => setZen(true)} />
+          <ThemePicker />
+        </div>
       </header>
 
-      <Timer />
-      <ZenButton onEnter={() => setZen(true)} />
-      <ThemePicker />
       <ResumeBanner />
 
       <main className="sound-grid" aria-label="Sound library">
