@@ -6,6 +6,7 @@ import { Notification } from './components/notification/notification';
 import { ActiveMixDock } from './components/ActiveMixDock/ActiveMixDock';
 import { ThemePicker } from './components/ThemePicker/ThemePicker';
 import { BottomBar } from './components/BottomBar/BottomBar';
+import { SharedMixPrompt } from './components/SharedMixPrompt/SharedMixPrompt';
 import { config } from './ref/random.config';
 import { isWindCreator } from './utils/windCreator';
 
@@ -127,6 +128,7 @@ function App() {
         installPromptEvent={installPromptEvent}
         onInstallClick={handleInstallClick}
       />
+      <SharedMixPrompt />
       <Notification />
     </div>
   );

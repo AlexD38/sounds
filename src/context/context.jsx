@@ -9,6 +9,7 @@ import {
   getThemeById,
 } from '../ref/themes';
 import { cacheManager } from '../utils/cacheManager';
+import { resumeSharedAudioContext } from '../utils/masterBus';
 import {
   clearShareParamFromUrl,
   readSharedMixFromLocation,
@@ -264,29 +265,37 @@ export function ContextProvider({ children }) {
     [clearEvolveTimer, scheduleEvolveTick]
   );
 
-  // Hydrate shared mix from ?mix= URL (after loadMix exists)
+  // Shared mix from ?mix= URL: never autoplay — show a "Listen" prompt so
+  // playback starts from a user gesture (autoplay policy + safety).
+  const [pendingSharedMix, setPendingSharedMix] = useState(null);
   useEffect(() => {
     try {
       const shared = readSharedMixFromLocation();
-      if (!shared) return;
-
-      const snapMap = new Map();
-      snapMap.set(shared.title, shared);
-      loadMix({
-        label: shared.title,
-        snapMap,
-        activeMix: { type: 'shared', label: shared.title },
-      });
-      setNotification({ message: `Opened shared mix "${shared.title}"` });
-      setTimeout(() => setNotification(null), 3500);
-      clearShareParamFromUrl();
+      if (shared) setPendingSharedMix(shared);
     } catch (err) {
-      console.error('Failed to load shared mix:', err);
+      console.warn('Ignoring invalid shared mix link:', err);
       setNotification({ message: 'Could not open shared mix link.' });
       setTimeout(() => setNotification(null), 4000);
+    } finally {
       clearShareParamFromUrl();
     }
-  }, [loadMix]);
+  }, []);
+
+  const acceptSharedMix = useCallback(async () => {
+    const shared = pendingSharedMix;
+    if (!shared) return;
+    setPendingSharedMix(null);
+    await resumeSharedAudioContext();
+    const snapMap = new Map();
+    snapMap.set(shared.title, shared);
+    loadMix({
+      label: shared.title,
+      snapMap,
+      activeMix: { type: 'shared', label: shared.title },
+    });
+  }, [loadMix, pendingSharedMix]);
+
+  const dismissSharedMix = useCallback(() => setPendingSharedMix(null), []);
 
   useEffect(() => {
     return () => {
@@ -341,6 +350,9 @@ export function ContextProvider({ children }) {
       zenQuote,
       evolveEnabled,
       setEvolveEnabled,
+      pendingSharedMix,
+      acceptSharedMix,
+      dismissSharedMix,
     }),
     [
       theme,
@@ -368,6 +380,9 @@ export function ContextProvider({ children }) {
       setTheme,
       evolveEnabled,
       setEvolveEnabled,
+      pendingSharedMix,
+      acceptSharedMix,
+      dismissSharedMix,
     ]
   );
 

@@ -1,50 +1,44 @@
-const token = import.meta.env.VITE_API_KEY;
 const apiCache = new Map();
+const FETCH_TIMEOUT_MS = 8000;
 
-export const SearchThatSound = async query => {
-  if (apiCache.has(query)) {
-    return apiCache.get(query);
-  }
+/**
+ * Look up a Freesound sound through the server-side proxy (api/freesound/[id].js).
+ * The API token stays on the server; preview URLs are public.
+ */
+export const SearchThatSound = async id => {
+  const key = String(id);
+  if (apiCache.has(key)) return apiCache.get(key);
+  if (!/^\d{1,10}$/.test(key)) return { obj: {} };
 
-  let url = `https://freesound.org/apiv2/sounds/${query}?token=${token}`;
-
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(url);
-    if (!response.ok) {
-      // Si la réponse est une erreur (4xx, 5xx), on lève une exception
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-    const datas = await response.json();
+    const response = await fetch(`/api/freesound/${encodeURIComponent(key)}`, {
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    if (!data?.url) return { obj: {} };
 
-    // Vérification que les données nécessaires sont présentes
-    if (!datas.previews || !datas.previews['preview-lq-mp3']) {
-      console.error('Preview URL not found in API response for query:', query);
-      // On retourne un objet vide ou on gère l'erreur autrement
-      return { obj: {} };
-    }
-
-    const previewUrl = datas.previews['preview-lq-mp3'];
-    const mp3Preview = `${previewUrl}?token=${token}`;
-
-    const obj = {
-      url: mp3Preview,
-      title: datas.name,
-      image: datas.images ? datas.images['spectral_bw_l'] : '',
-      tags: datas.category,
-      similar: datas.similar_sounds,
-      author: datas.username,
+    const result = {
+      obj: {
+        id: data.id,
+        url: data.url,
+        title: data.title,
+        image: data.image,
+        author: data.author,
+      },
     };
-
-    const result = { obj };
-    apiCache.set(query, result); // Met en cache le résultat
-
+    apiCache.set(key, result);
     return result;
   } catch (error) {
-    console.error('Error in SearchThatSound:', error);
-    // En cas d'erreur réseau ou autre, on retourne un objet vide pour éviter de planter
+    if (import.meta.env.DEV) console.warn('Freesound lookup failed:', error);
     return { obj: {} };
+  } finally {
+    clearTimeout(timer);
   }
 };
+
 // Petit générateur Perlin 1D
 export function perlinNoise(x) {
   const xi = Math.floor(x) & 255;

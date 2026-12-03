@@ -1,4 +1,11 @@
 /** Encode / decode mixes for URL sharing and JSON import-export. */
+import {
+  MAX_IMPORTED_MIXES,
+  MAX_SHARE_PAYLOAD_LENGTH,
+  sanitizeMix,
+  sanitizePlayer,
+  sanitizeTitle,
+} from './mixSchema';
 
 const SHARE_PARAM = 'mix';
 
@@ -21,50 +28,25 @@ function fromBase64Url(str) {
 
 /** Snapshot shape: { title, players: [{ playerTitle, isPlaying, volume, ... }] } */
 export function serializeMix(snapshot) {
+  const players = (snapshot.players || [])
+    .filter(p => p?.isPlaying)
+    .map(p => sanitizePlayer(p))
+    .filter(Boolean);
   const payload = {
     v: 1,
-    title: snapshot.title || 'Shared mix',
-    players: (snapshot.players || [])
-      .filter(p => p.isPlaying)
-      .map(p => {
-        const entry = {
-          playerTitle: p.playerTitle,
-          isPlaying: true,
-        };
-        if (p.volume != null) entry.volume = Number(p.volume);
-        if (p.filter != null) entry.filter = Number(p.filter);
-        if (p.highpass != null) entry.highpass = Number(p.highpass);
-        if (p.speed != null) entry.speed = Number(p.speed);
-        if (p.windParams) entry.windParams = p.windParams;
-        if (p.pan != null) entry.pan = Number(p.pan);
-        if (p.width != null) entry.width = Number(p.width);
-        if (p.stretch != null) entry.stretch = Boolean(p.stretch);
-        return entry;
-      }),
+    title: sanitizeTitle(snapshot.title, 'Shared mix'),
+    players,
   };
   return toBase64Url(JSON.stringify(payload));
 }
 
 export function deserializeMix(encoded) {
-  const raw = JSON.parse(fromBase64Url(encoded));
-  if (!raw || !Array.isArray(raw.players) || raw.players.length === 0) {
-    throw new Error('Invalid mix payload');
+  if (typeof encoded !== 'string' || encoded.length > MAX_SHARE_PAYLOAD_LENGTH) {
+    throw new Error('Shared mix link is too long');
   }
-  return {
-    title: raw.title || 'Shared mix',
-    players: raw.players.map(p => ({
-      playerTitle: p.playerTitle,
-      isPlaying: p.isPlaying !== false,
-      ...(p.volume != null ? { volume: Number(p.volume) } : {}),
-      ...(p.filter != null ? { filter: Number(p.filter) } : {}),
-      ...(p.highpass != null ? { highpass: Number(p.highpass) } : {}),
-      ...(p.speed != null ? { speed: Number(p.speed) } : {}),
-      ...(p.windParams ? { windParams: p.windParams } : {}),
-      ...(p.pan != null ? { pan: Number(p.pan) } : {}),
-      ...(p.width != null ? { width: Number(p.width) } : {}),
-      ...(p.stretch != null ? { stretch: Boolean(p.stretch) } : {}),
-    })),
-  };
+  const raw = JSON.parse(fromBase64Url(encoded));
+  if (!raw || raw.v !== 1) throw new Error('Unsupported mix version');
+  return sanitizeMix(raw, { fallbackTitle: 'Shared mix' });
 }
 
 export function buildShareUrl(snapshot, baseUrl = window.location.href) {
@@ -96,22 +78,30 @@ export function snapshotFromLiveMix(snapshotMix, title = 'Shared mix') {
   return { title, players };
 }
 
-export function exportMixesJson(savedSnaps) {
-  const mixes = Array.from(savedSnaps?.values?.() ?? []).map(snap => ({
-    title: snap.title,
-    players: snap.players,
+/** JSON export of saved mixes (see src/utils/mixStorage.js for the stored shape). */
+export function exportMixesJson(mixes) {
+  const list = Array.from(mixes ?? []).map(mix => ({
+    title: mix.title,
+    players: mix.players,
   }));
-  return JSON.stringify({ v: 1, mixes }, null, 2);
+  return JSON.stringify({ v: 1, app: 'ambient-architect', mixes: list }, null, 2);
 }
 
+/** Parse + validate a JSON export. Invalid entries are skipped. */
 export function importMixesJson(text) {
   const data = JSON.parse(text);
-  const list = Array.isArray(data) ? data : data.mixes;
+  const list = Array.isArray(data) ? data : data?.mixes;
   if (!Array.isArray(list)) throw new Error('Expected a mixes array');
-  return list.map(snap => ({
-    title: snap.title || 'Imported mix',
-    players: snap.players || [],
-  }));
+  const out = [];
+  for (const snap of list.slice(0, MAX_IMPORTED_MIXES)) {
+    try {
+      out.push(sanitizeMix(snap, { fallbackTitle: 'Imported mix' }));
+    } catch {
+      // skip invalid entry
+    }
+  }
+  if (out.length === 0) throw new Error('No valid mixes found');
+  return out;
 }
 
 export { SHARE_PARAM };

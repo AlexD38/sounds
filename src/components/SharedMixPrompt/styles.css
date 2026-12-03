@@ -1,0 +1,99 @@
+.shared-mix-prompt {
+  position: fixed;
+  left: 50%;
+  top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  width: min(30rem, calc(100vw - 2rem));
+  padding: 0.9rem 1rem;
+  background: color-mix(in srgb, var(--color-bg-mid) 94%, transparent);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
+  color: var(--color-text);
+  animation: toast-in 0.35s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.shared-mix-prompt__icon {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 50%;
+  background: var(--color-accent-muted-bg);
+  color: var(--color-accent-bright);
+}
+
+.shared-mix-prompt__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.shared-mix-prompt__eyebrow {
+  margin: 0;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.shared-mix-prompt__title {
+  margin: 0.1rem 0 0;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-mix-prompt__layers {
+  margin: 0.15rem 0 0;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-mix-prompt__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.shared-mix-prompt__listen {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.9rem;
+  border: none;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-text-inverse);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.shared-mix-prompt__dismiss {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.shared-mix-prompt__listen:focus-visible,
+.shared-mix-prompt__dismiss:focus-visible {
+  outline: 2px solid var(--color-accent-bright);
+  outline-offset: 2px;
+}

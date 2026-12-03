@@ -14,5 +14,9 @@ export const LOCAL_MUSIC_TRACKS = [
   },
 ];
 
+/**
+ * Whether the Freesound proxy is enabled for this build. This is a public flag
+ * only — the API token lives server-side (FREESOUND_API_KEY).
+ */
 export const hasFreesoundApiKey = () =>
-  Boolean(import.meta.env.VITE_API_KEY && String(import.meta.env.VITE_API_KEY).trim());
+  import.meta.env.VITE_FREESOUND_ENABLED === 'true';

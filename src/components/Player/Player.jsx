@@ -32,6 +32,7 @@ import { stretchAudioBuffer } from '../../utils/stretchBuffer';
 import { hasFreesoundApiKey, LOCAL_MUSIC_TRACKS } from '../../ref/localMusic';
 import { CROSSFADE_DURATION } from '../../ref/mix.constants';
 import { formatPlayerLabel } from '../../utils/formatPlayerLabel';
+import { sanitizePlayer } from '../../utils/mixSchema';
 import { PlayerTitle } from '../PlayerTitle/PlayerTitle';
 import {
   BAND_FILTER_GAP,
@@ -367,7 +368,10 @@ function Player({ title, sourcePath, custom, speed, stopAll }) {
       return;
     }
 
-    const playerState = loadedSnap.players.find(p => p.playerTitle === title);
+    // Defense in depth: clamp every value before it reaches the audio graph.
+    const playerState = sanitizePlayer(
+      loadedSnap.players?.find(p => p?.playerTitle === title)
+    );
 
     if (playerState?.isPlaying === true) {
       setStopAll(false);
