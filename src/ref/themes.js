@@ -108,11 +108,11 @@ export const themes = [
     metaColor: '#1e1418',
   },
   {
-    id: 'moss',
-    label: 'Moss',
-    description: 'Damp moss and soft lichen glow.',
-    swatch: ['#151c12', '#9cbf6a', '#eef0c8'],
-    metaColor: '#151c12',
+    id: 'bordeaux',
+    label: 'Bordeaux',
+    description: 'Deep wine red and soft rosé.',
+    swatch: ['#1c0d10', '#c4485c', '#f2dccf'],
+    metaColor: '#1c0d10',
   },
   {
     id: 'arctic',
