@@ -12,13 +12,12 @@ import { notify } from '../store/notifications';
 
 const STORAGE_KEY = 'aa-sleep-timer';
 export const SLEEP_PRESETS_MIN = [15, 30, 45, 60, 90];
-/** Fade options in seconds; 'full' = fade over the whole duration. */
+/** Fade-out lengths in seconds. */
 export const SLEEP_FADE_OPTIONS = [
   { value: 20, label: '20 s' },
   { value: 60, label: '1 min' },
   { value: 300, label: '5 min' },
   { value: 600, label: '10 min' },
-  { value: 'full', label: 'Whole time' },
 ];
 const EXTEND_MS = 5 * 60 * 1000;
 
@@ -44,7 +43,6 @@ function writeStored(data) {
 /** Resolve the fade length (seconds) for a timer of `totalMs`. */
 export function resolveFadeSeconds(fade, totalMs) {
   const total = Math.max(1, totalMs / 1000);
-  if (fade === 'full') return total;
   return Math.min(Number(fade) || 20, total);
 }
 

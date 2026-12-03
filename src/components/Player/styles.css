@@ -223,3 +223,12 @@
     width: 7rem;
   }
 }
+
+/* Loading indicator on a tile (equalizer bars, see components/Loader). */
+.player-card__loading {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.5rem;
+  display: flex;
+  pointer-events: none;
+}

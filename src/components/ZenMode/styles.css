@@ -1,0 +1,212 @@
+/* ── Zen mode ── */
+.zen-trigger,
+.top-action {
+  position: fixed;
+  /* Vertical stack top-right: palette, zen, timer. */
+  top: calc(3.6rem + env(safe-area-inset-top, 0px));
+  right: 1rem;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-bg-elevated);
+  color: var(--color-accent-bright);
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    transform 0.2s ease;
+}
+
+.zen-trigger:hover,
+.top-action:hover {
+  transform: scale(1.06);
+}
+
+.zen-trigger:focus-visible,
+.top-action:focus-visible {
+  outline: 2px solid var(--color-accent-bright);
+  outline-offset: 2px;
+}
+
+/* Everything else fades away; only the living background stays. */
+.app {
+  transition: opacity 0.6s ease;
+}
+
+html.is-zen .app {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.zen {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(2rem + env(safe-area-inset-top, 0px)) 1.5rem
+    calc(2rem + env(safe-area-inset-bottom, 0px));
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  animation: zen-in 0.8s ease both;
+}
+
+@keyframes zen-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.zen__center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.75rem;
+  max-width: 28rem;
+  text-align: center;
+}
+
+/* Slow breathing: 4 s in, 4 s out. */
+.zen__breath {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(52vw, 13rem);
+  aspect-ratio: 1;
+}
+
+.zen__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid var(--color-accent-ring);
+  background: radial-gradient(circle, var(--color-accent-subtle) 0%, transparent 70%);
+  animation: zen-breathe 8s ease-in-out infinite;
+}
+
+.zen__ring--2 {
+  inset: 14%;
+  border-color: var(--color-accent-strong);
+  animation-delay: -4s;
+}
+
+.zen__core {
+  display: grid;
+  place-items: center;
+  width: 32%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-bright);
+  font-size: clamp(1.2rem, 6vw, 1.8rem);
+  box-shadow: var(--shadow-glow);
+}
+
+@keyframes zen-breathe {
+  0%,
+  100% {
+    transform: scale(0.82);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+
+.zen__title {
+  margin: 0;
+  font-size: clamp(1.4rem, 6.5vw, 2.2rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: var(--color-warm);
+}
+
+.zen__sounds {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  opacity: 0.8;
+}
+
+.zen__sound {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-accent-bright);
+}
+
+.zen__hint {
+  position: absolute;
+  bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  left: 0;
+  right: 0;
+  margin: 0;
+  font-size: 0.8rem;
+  text-align: center;
+  color: var(--color-text-muted);
+  transition: opacity 1.2s ease;
+}
+
+.zen__hint--hidden {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zen__ring {
+    animation: none;
+  }
+}
+
+/* No toasts while in Zen. */
+html.is-zen .notification {
+  display: none;
+}
+
+/* ── Top round actions (timer) share the Zen button look ── */
+.top-action--timer {
+  top: calc(6.35rem + env(safe-area-inset-top, 0px));
+  right: 1rem;
+  gap: 0.4rem;
+}
+
+.top-action--active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-muted-bg);
+}
+
+/* Running timer: the round button grows into a pill with the countdown. */
+.top-action--pill {
+  width: auto;
+  padding: 0 0.75rem;
+  border-radius: 999px;
+}
+
+.top-action__countdown {
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-warm);
+}

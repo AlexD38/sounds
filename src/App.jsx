@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import './App.css';
 import Player from './components/Player/Player';
 import { Notification } from './components/notification/notification';
@@ -6,14 +6,10 @@ import { ActiveMixDock } from './components/ActiveMixDock/ActiveMixDock';
 import { ThemePicker } from './components/ThemePicker/ThemePicker';
 import { BottomBar } from './components/BottomBar/BottomBar';
 import { SharedMixPrompt } from './components/SharedMixPrompt/SharedMixPrompt';
-import { MoodStrip } from './components/MoodStrip/MoodStrip';
 import { ResumeBanner } from './components/ResumeBanner/ResumeBanner';
-import { config, SOUND_CATEGORIES } from './ref/random.config';
-
-const SECTIONS = SOUND_CATEGORIES.map(category => ({
-  ...category,
-  sounds: config.filter(sound => sound.category === category.id),
-})).filter(section => section.sounds.length > 0);
+import { ZenButton, ZenMode } from './components/ZenMode/ZenMode';
+import { Timer } from './components/timer/Timer';
+import { config } from './ref/random.config';
 
 function useInstallPrompt() {
   const [event, setEvent] = useState(null);
@@ -53,6 +49,12 @@ function useHeaderFade() {
 
 function App() {
   const [titleShort, setTitleShort] = useState(false);
+  const [zen, setZen] = useState(false);
+  const exitZen = useCallback(() => setZen(false), []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('is-zen', zen);
+  }, [zen]);
   const headerOpacity = useHeaderFade();
   const [installPromptEvent, install] = useInstallPrompt();
 
@@ -88,27 +90,14 @@ function App() {
         </h1>
       </header>
 
+      <Timer />
+      <ZenButton onEnter={() => setZen(true)} />
       <ThemePicker />
-      <MoodStrip />
       <ResumeBanner />
 
-      <main className="sound-library" aria-label="Sound library">
-        {SECTIONS.map(section => (
-          <section
-            key={section.id}
-            className="sound-section"
-            aria-labelledby={`section-${section.id}`}
-          >
-            <h2 id={`section-${section.id}`} className="sound-section__title">
-              <i className={`fa-solid fa-${section.icon}`} aria-hidden="true" />
-              {section.label}
-            </h2>
-            <div className="sound-grid">
-              {section.sounds.map(sound => (
-                <Player key={sound.title} sound={sound} />
-              ))}
-            </div>
-          </section>
+      <main className="sound-grid" aria-label="Sound library">
+        {config.map(sound => (
+          <Player key={sound.title} sound={sound} />
         ))}
       </main>
 
@@ -116,6 +105,7 @@ function App() {
       <BottomBar installPromptEvent={installPromptEvent} onInstallClick={install} />
       <SharedMixPrompt />
       <Notification />
+      {zen && <ZenMode onExit={exitZen} />}
     </div>
   );
 }

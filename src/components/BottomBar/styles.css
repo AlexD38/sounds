@@ -423,3 +423,41 @@
   gap: 0.75rem;
   font-weight: 600;
 }
+
+/* Panel opened from a top button (sleep timer). */
+.bar-panel--top {
+  top: calc(9.1rem + env(safe-area-inset-top, 0px));
+  bottom: auto;
+  animation: bar-panel-top-in 0.25s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@media (min-width: 600px) {
+  .bar-panel--top {
+    left: auto;
+    right: 1rem;
+    transform: none;
+    animation-name: bar-panel-top-in-desktop;
+  }
+}
+
+@keyframes bar-panel-top-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@keyframes bar-panel-top-in-desktop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

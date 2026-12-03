@@ -1,0 +1,63 @@
+/* Adapted from loaders.css "line-scale" (MIT, Connor Atherton). */
+.eq-loader {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--eq-gap, 2px);
+  height: var(--eq-height, 1.1rem);
+  color: var(--color-accent-bright);
+}
+
+.eq-loader > span {
+  display: block;
+  width: var(--eq-bar, 3px);
+  height: 100%;
+  border-radius: 999px;
+  background: currentColor;
+  transform-origin: center;
+  animation: eq-line-scale 1s cubic-bezier(0.2, 0.68, 0.18, 1.08) infinite;
+}
+
+.eq-loader > span:nth-child(1) {
+  animation-delay: -0.4s;
+}
+.eq-loader > span:nth-child(2) {
+  animation-delay: -0.3s;
+}
+.eq-loader > span:nth-child(3) {
+  animation-delay: -0.2s;
+}
+.eq-loader > span:nth-child(4) {
+  animation-delay: -0.1s;
+}
+.eq-loader > span:nth-child(5) {
+  animation-delay: 0s;
+}
+
+.eq-loader--sm {
+  --eq-height: 0.8rem;
+  --eq-bar: 2px;
+  --eq-gap: 2px;
+}
+
+.eq-loader--lg {
+  --eq-height: 1.6rem;
+  --eq-bar: 4px;
+  --eq-gap: 3px;
+}
+
+@keyframes eq-line-scale {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eq-loader > span {
+    animation-duration: 2.4s;
+  }
+}

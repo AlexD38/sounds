@@ -2,14 +2,13 @@ import { useContext, useEffect, useState } from 'react';
 import { Context } from '../../context/context';
 import { SLEEP_FADE_OPTIONS, SLEEP_PRESETS_MIN } from '../../context/useSleepTimer';
 import { usePopover } from '../BottomBar/usePopover';
+import '../BottomBar/styles.css';
 
 const FADE_PREF_KEY = 'aa-sleep-fade';
 
 function readFadePref() {
   try {
-    const raw = localStorage.getItem(FADE_PREF_KEY);
-    if (raw === 'full') return 'full';
-    const n = Number(raw);
+    const n = Number(localStorage.getItem(FADE_PREF_KEY));
     return SLEEP_FADE_OPTIONS.some(o => o.value === n) ? n : 60;
   } catch {
     return 60;
@@ -41,7 +40,6 @@ export const Timer = () => {
   const { sleepTimer } = useContext(Context);
   const { isOpen, setIsOpen, wrapperRef } = usePopover();
   const [fade, setFade] = useState(readFadePref);
-  const [custom, setCustom] = useState('');
   const remaining = useRemaining(sleepTimer.deadline);
   const active = Boolean(sleepTimer.deadline);
 
@@ -60,24 +58,26 @@ export const Timer = () => {
   };
 
   return (
-    <div className="bar-action-wrapper" ref={wrapperRef}>
+    <div className="timer-top" ref={wrapperRef}>
       <button
         type="button"
-        className={`bar-action${isOpen || active ? ' bar-action--active' : ''}`}
+        className={`top-action top-action--timer${active ? ' top-action--pill' : ''}${
+          isOpen || active ? ' top-action--active' : ''
+        }`}
         onClick={() => setIsOpen(prev => !prev)}
         aria-label={active ? `Sleep timer, ${formatRemaining(remaining)} left` : 'Sleep timer'}
         aria-expanded={isOpen}
+        title="Sleep timer"
       >
         <i className="fa-solid fa-stopwatch" aria-hidden="true" />
-        <span className="bar-action__label">Timer</span>
         {active && (
-          <span className="bar-action__badge" aria-hidden="true">
+          <span className="top-action__countdown" aria-hidden="true">
             {formatRemaining(remaining)}
           </span>
         )}
       </button>
       {isOpen && (
-        <div className="bar-panel" role="dialog" aria-label="Sleep timer">
+        <div className="bar-panel bar-panel--top" role="dialog" aria-label="Sleep timer">
           <p className="bar-panel__title">Sleep timer</p>
           {active ? (
             <>
@@ -117,29 +117,6 @@ export const Timer = () => {
                   ))}
                 </div>
               </div>
-              <form
-                className="bar-panel__row"
-                onSubmit={e => {
-                  e.preventDefault();
-                  const minutes = Number(custom);
-                  if (minutes > 0) start(Math.min(minutes, 24 * 60));
-                }}
-              >
-                <input
-                  className="bar-panel__input"
-                  type="number"
-                  inputMode="numeric"
-                  min="1"
-                  max="1440"
-                  placeholder="min"
-                  value={custom}
-                  onChange={e => setCustom(e.target.value)}
-                  aria-label="Custom duration in minutes"
-                />
-                <button type="submit" className="bar-panel__secondary" disabled={!custom}>
-                  Start
-                </button>
-              </form>
               <div>
                 <p className="bar-panel__label">Fade-out length</p>
                 <div className="bar-panel__chips" role="group" aria-label="Fade-out length">

@@ -42,28 +42,76 @@ body {
   line-height: 1.5;
   color: var(--color-text);
   background-color: var(--color-bg-deep);
-  background-image:
-    radial-gradient(
-      ellipse 80% 60% at 20% -10%,
-      var(--gradient-1) 0%,
-      transparent 55%
-    ),
-    radial-gradient(
-      ellipse 70% 50% at 90% 20%,
-      var(--gradient-2) 0%,
-      transparent 50%
-    ),
-    radial-gradient(
-      ellipse 60% 40% at 50% 100%,
-      var(--gradient-3) 0%,
-      transparent 55%
-    );
-  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   transition:
     background-color 0.35s ease,
     color 0.35s ease;
+}
+
+/*
+ * Living background: the theme gradients sit on two oversized fixed layers
+ * that drift very slowly. Only transform/opacity are animated (GPU
+ * composited, no repaint), so it stays cheap on mobile.
+ */
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  inset: -60%;
+  z-index: -1;
+  pointer-events: none;
+  will-change: transform;
+}
+
+body::before {
+  background-image:
+    radial-gradient(circle at 25% 20%, var(--color-accent-strong) 0%, transparent 32%),
+    radial-gradient(ellipse 55% 45% at 30% 15%, var(--gradient-1) 0%, transparent 65%),
+    radial-gradient(ellipse 45% 35% at 80% 30%, var(--gradient-2) 0%, transparent 60%);
+  animation: ambient-drift-a 26s ease-in-out infinite alternate;
+}
+
+body::after {
+  background-image:
+    radial-gradient(circle at 70% 75%, var(--color-accent-medium) 0%, transparent 30%),
+    radial-gradient(ellipse 50% 35% at 50% 85%, var(--gradient-3) 0%, transparent 65%),
+    radial-gradient(ellipse 35% 30% at 15% 70%, var(--gradient-1) 0%, transparent 65%);
+  animation: ambient-drift-b 34s ease-in-out infinite alternate;
+}
+
+@keyframes ambient-drift-a {
+  0% {
+    transform: translate3d(-12%, -6%, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translate3d(14%, 10%, 0) rotate(18deg) scale(1.2);
+  }
+  100% {
+    transform: translate3d(-4%, 16%, 0) rotate(-12deg) scale(1.1);
+  }
+}
+
+@keyframes ambient-drift-b {
+  0% {
+    transform: translate3d(10%, 8%, 0) rotate(0deg) scale(1.15);
+    opacity: 0.6;
+  }
+  50% {
+    transform: translate3d(-14%, -10%, 0) rotate(-20deg) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(6%, -16%, 0) rotate(10deg) scale(1.2);
+    opacity: 0.75;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  body::after {
+    animation: none;
+  }
 }
 
 #root {

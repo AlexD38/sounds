@@ -2,6 +2,7 @@ import { useContext, useState } from 'react';
 import { Context } from '../../context/context';
 import { loadMoodPreset, moodPresets } from '../../ref/mood.presets';
 import { notify } from '../../store/notifications';
+import { Loader } from '../Loader/Loader';
 import {
   getMoodOfDayHint,
   getMoodOfTheDay,
@@ -116,12 +117,11 @@ export function MoodGrid({ onSelect }) {
                 <span className="mood-card__active-dot" aria-hidden="true" />
               )}
               <span className="mood-card__icon-wrap">
-                <i
-                  className={`fa-solid fa-${busy ? 'spinner' : item.icon}${
-                    busy ? ' mood-card__spinner' : ''
-                  }`}
-                  aria-hidden="true"
-                />
+                {busy ? (
+                  <Loader size="sm" />
+                ) : (
+                  <i className={`fa-solid fa-${item.icon}`} aria-hidden="true" />
+                )}
               </span>
               <span className="mood-card__label">
                 {busy ? 'Checking…' : item.label}

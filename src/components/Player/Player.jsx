@@ -19,6 +19,7 @@ import { notify } from '../../store/notifications';
 import { PlayerTitle } from '../PlayerTitle/PlayerTitle';
 import { BAND_FILTER_GAP, BAND_FILTER_MAX, BAND_FILTER_MIN } from './BandFilterSlider';
 import { PlayerCard } from './PlayerCard';
+import { Loader } from '../Loader/Loader';
 import './styles.css';
 
 /** Hz range of the band filter, per player (default = full slider scale). */
@@ -229,8 +230,10 @@ function Player({ sound }) {
 
   // Stop all / sleep timer
   useEffect(() => {
-    if (!stopRequest || !playingRef.current) return;
-    stopPlayback({ fadeSeconds: stopRequest.fadeSeconds });
+    if (!stopRequest) return;
+    if (playingRef.current) stopPlayback({ fadeSeconds: stopRequest.fadeSeconds });
+    // Start from scratch: back to default settings.
+    if (stopRequest.reset) setParams(initialParams(sound, band));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stopRequest?.version]);
 
@@ -347,8 +350,8 @@ function Player({ sound }) {
           />
         )}
         {isPlaying && ui.isLoading && (
-          <span className="player-card__loading" aria-hidden="true">
-            <i className="fa-solid fa-spinner" />
+          <span className="player-card__loading">
+            <Loader size="sm" label={`Loading ${formatPlayerLabel(title)}`} />
           </span>
         )}
       </button>

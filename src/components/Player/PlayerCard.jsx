@@ -5,6 +5,7 @@ import { PlayerTitle } from '../PlayerTitle/PlayerTitle';
 import { BandFilterSlider } from './BandFilterSlider';
 import { SliderRow } from './SliderRow';
 import { WindCreatorSliders } from './WindCreatorSliders';
+import { Loader } from '../Loader/Loader';
 
 const ADVANCED_KEY = 'aa-card-advanced';
 
@@ -103,7 +104,7 @@ export function PlayerCard({
 
       {ui.isLoading ? (
         <div className="active-player-card__loader-wrap" role="status" aria-live="polite">
-          <i className="fa-solid fa-spinner active-player-card__loader" aria-hidden="true" />
+          <Loader size="lg" />
           <span className="active-player-card__loader-label">
             {ui.stretchPreparing ? `Stretching… ${ui.stretchProgress}%` : 'Loading…'}
           </span>
@@ -170,12 +171,11 @@ export function PlayerCard({
                 aria-busy={ui.stretchPreparing}
                 title="Paulstretch: turn the music into a slow, airy texture"
               >
-                <i
-                  className={`fa-solid fa-${ui.stretchPreparing ? 'spinner' : 'wave-square'}${
-                    ui.stretchPreparing ? ' active-player-card__loader' : ''
-                  }`}
-                  aria-hidden="true"
-                />
+                {ui.stretchPreparing ? (
+                  <Loader size="sm" />
+                ) : (
+                  <i className="fa-solid fa-wave-square" aria-hidden="true" />
+                )}
                 <span className="active-player-card__stretch-label">
                   {ui.stretchPreparing
                     ? `Stretching… ${ui.stretchProgress}%`

@@ -183,8 +183,8 @@ export function ContextProvider({ children }) {
 
   // --- stop / pause ----------------------------------------------------------
   const stopAll = useCallback(
-    ({ fadeSeconds = null, keepTimer = false } = {}) => {
-      setStopRequest(prev => ({ version: (prev?.version ?? 0) + 1, fadeSeconds }));
+    ({ fadeSeconds = null, keepTimer = false, reset = true } = {}) => {
+      setStopRequest(prev => ({ version: (prev?.version ?? 0) + 1, fadeSeconds, reset }));
       setActiveMix(null);
       disableEvolve();
       if (!keepTimer) sleepTimerRef.current?.cancel({ silent: true });

@@ -1,6 +1,6 @@
-import { PlayPause } from '../PlayPause/PlayPause';
+import { StopAll } from '../StopAll/StopAll';
+import { MasterVolume } from '../MasterVolume/MasterVolume';
 import { SaveSnapshotMix } from '../SaveSnapshotMix/SaveSnapshotMix';
-import { Timer } from '../timer/Timer';
 import { EvolveControl } from '../EvolveControl/EvolveControl';
 import { ScenesSheet, ScenesSheetTrigger } from '../ScenesSheet/ScenesSheet';
 import './styles.css';
@@ -10,11 +10,11 @@ export function BottomBar({ installPromptEvent, onInstallClick }) {
     <>
       <nav className="bottom-bar" aria-label="Controls">
         <div className="bottom-bar__inner">
-          <PlayPause />
+          <StopAll />
           <SaveSnapshotMix />
           <ScenesSheetTrigger />
           <EvolveControl />
-          <Timer />
+          <MasterVolume />
           {installPromptEvent && (
             <div className="bar-action-wrapper">
               <button

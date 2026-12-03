@@ -1,8 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { Context } from '../../context/context';
-import { getPlayingEntries, useMixSnapshot } from '../../store/mixStore';
-import { setMasterVolume } from '../../utils/masterBus';
-import { shareMix } from '../../utils/shareMix';
+import { useMixSnapshot } from '../../store/mixStore';
 import { lockScroll } from '../../utils/scrollLock';
 import { getMoodPresetById } from '../../ref/mood.presets';
 import { formatPlayerLabel } from '../../utils/formatPlayerLabel';
@@ -35,8 +33,6 @@ export function ActiveMixDock() {
     openScenesSheet,
     evolveEnabled,
     evolveSettings,
-    masterVolume,
-    stopAll,
   } = useContext(Context);
   const snapshotMix = useMixSnapshot();
   const [isExpanded, setIsExpanded] = useState(false);
@@ -155,47 +151,6 @@ export function ActiveMixDock() {
           </>
         )}
         <div id="active-mix-portal" className="active-mix-dock__cards" />
-        {isExpanded && playingCount > 0 && (
-          <div className="dock-sheet__footer">
-            <label className="dock-sheet__master" title="Master volume">
-              <i className="fa-solid fa-volume-low" aria-hidden="true" />
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
-                value={masterVolume}
-                onChange={e => setMasterVolume(e.currentTarget.value)}
-                aria-label="Master volume"
-              />
-              <i className="fa-solid fa-volume-high" aria-hidden="true" />
-            </label>
-            <div className="dock-sheet__footer-actions">
-              <button
-                type="button"
-                className="dock-sheet__footer-btn"
-                onClick={() =>
-                  shareMix({
-                    title: activeMix?.label || 'My mix',
-                    players: getPlayingEntries(snapshotMix),
-                  })
-                }
-              >
-                <i className="fa-solid fa-share-nodes" aria-hidden="true" /> Share
-              </button>
-              <button
-                type="button"
-                className="dock-sheet__footer-btn dock-sheet__footer-btn--danger"
-                onClick={() => {
-                  stopAll();
-                  setIsExpanded(false);
-                }}
-              >
-                <i className="fa-solid fa-stop" aria-hidden="true" /> Stop all
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {showMixChip &&
