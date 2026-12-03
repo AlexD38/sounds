@@ -1,5 +1,6 @@
 import { getMoodPresetById } from '../ref/mood.presets';
 import { cacheSunTimes } from './dayPeriod';
+import { fetchWithTimeout } from './fetchWithTimeout';
 
 const WEATHER_CACHE_KEY = 'aa-weather-cache';
 const CACHE_TTL_MS = 45 * 60 * 1000;
@@ -79,13 +80,42 @@ function writeCache(payload) {
   }
 }
 
+/** Error carrying a user-facing reason: 'denied' | 'unavailable' | 'network'. */
+export class WeatherError extends Error {
+  constructor(kind, message) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+export function describeWeatherError(err) {
+  switch (err?.kind) {
+    case 'denied':
+      return 'Location access is blocked — allow it in your browser to match the weather';
+    case 'network':
+      return 'Weather service unreachable — check your connection';
+    default:
+      return 'Location unavailable';
+  }
+}
+
+/** ~1 km precision is plenty for weather; never send exact coordinates. */
+const roundCoord = value => Math.round(Number(value) * 100) / 100;
+
 function getPosition() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
-      reject(new Error('Geolocation unavailable'));
+      reject(new WeatherError('unavailable', 'Geolocation unavailable'));
       return;
     }
-    navigator.geolocation.getCurrentPosition(resolve, reject, {
+    const onError = err =>
+      reject(
+        new WeatherError(
+          err?.code === 1 ? 'denied' : 'unavailable',
+          err?.message || 'Geolocation failed'
+        )
+      );
+    navigator.geolocation.getCurrentPosition(resolve, onError, {
       enableHighAccuracy: false,
       timeout: 10000,
       maximumAge: CACHE_TTL_MS,
@@ -119,15 +149,20 @@ export async function fetchWeatherSuggestion() {
   const { latitude, longitude } = pos.coords;
 
   const url = new URL('https://api.open-meteo.com/v1/forecast');
-  url.searchParams.set('latitude', String(latitude));
-  url.searchParams.set('longitude', String(longitude));
+  url.searchParams.set('latitude', String(roundCoord(latitude)));
+  url.searchParams.set('longitude', String(roundCoord(longitude)));
   url.searchParams.set('current', 'weather_code,is_day');
   url.searchParams.set('daily', 'sunrise,sunset');
   url.searchParams.set('timezone', 'auto');
   url.searchParams.set('forecast_days', '1');
 
-  const res = await fetch(url.toString());
-  if (!res.ok) throw new Error('Weather request failed');
+  let res;
+  try {
+    res = await fetchWithTimeout(url.toString(), { timeout: 8000 });
+  } catch {
+    throw new WeatherError('network', 'Weather request failed');
+  }
+  if (!res.ok) throw new WeatherError('network', 'Weather request failed');
   const json = await res.json();
 
   const code = Number(json?.current?.weather_code ?? 0);

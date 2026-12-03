@@ -1,5 +1,6 @@
+import { fetchWithTimeout } from './fetchWithTimeout';
+
 const apiCache = new Map();
-const FETCH_TIMEOUT_MS = 8000;
 
 /**
  * Look up a Freesound sound through the server-side proxy (api/freesound/[id].js).
@@ -10,12 +11,10 @@ export const SearchThatSound = async id => {
   if (apiCache.has(key)) return apiCache.get(key);
   if (!/^\d{1,10}$/.test(key)) return { obj: {} };
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(`/api/freesound/${encodeURIComponent(key)}`, {
-      signal: controller.signal,
-    });
+    const response = await fetchWithTimeout(
+      `/api/freesound/${encodeURIComponent(key)}`
+    );
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
     if (!data?.url) return { obj: {} };
@@ -34,8 +33,6 @@ export const SearchThatSound = async id => {
   } catch (error) {
     if (import.meta.env.DEV) console.warn('Freesound lookup failed:', error);
     return { obj: {} };
-  } finally {
-    clearTimeout(timer);
   }
 };
 

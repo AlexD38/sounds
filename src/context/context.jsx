@@ -2,6 +2,7 @@ import { createContext, useCallback, useEffect, useMemo, useRef, useState } from
 import localforage from 'localforage';
 import { CROSSFADE_DURATION } from '../ref/mix.constants';
 import { config } from '../ref/random.config';
+import { LOCAL_MUSIC_TRACKS } from '../ref/localMusic';
 import {
   THEME_IDS,
   THEME_STORAGE_KEY,
@@ -33,8 +34,6 @@ const toSavedSnapsMap = data => {
 // Crée le provider
 export function ContextProvider({ children }) {
   const [theme, setThemeState] = useState(getStoredTheme);
-  const [customSound, setCustomSound] = useState(null);
-  const [currentInput, setCurrentInput] = useState(null);
   const [snapshotMix, setSnapshotMix] = useState(new Map());
   const [notification, setNotification] = useState(null);
   const [savedSnaps, setSavedSnaps] = useState(new Map());
@@ -46,9 +45,6 @@ export function ContextProvider({ children }) {
   const [activeMix, setActiveMix] = useState(null);
   const [scenesSheetOpen, setScenesSheetOpen] = useState(false);
   const [scenesSheetTab, setScenesSheetTab] = useState('moods');
-  const [cachedAudios, setCachedAudios] = useState(null);
-  const [playlist, setPlaylist] = useState([]);
-  const [zenQuote, setZenQuote] = useState(null);
   /** Override fade-out duration (seconds) for the next stop-all, e.g. sleep timer. */
   const [stopFadeDuration, setStopFadeDuration] = useState(null);
   /** Fade length (seconds) for the mix currently being loaded. */
@@ -67,31 +63,12 @@ export function ContextProvider({ children }) {
 
   const evolveTimerRef = useRef(null);
 
-  // QUOTE ---------------------------------------------------------
-  useEffect(() => {
-    const fetchQuote = async () => {
-      try {
-        const response = await fetch(
-          'https://quoteslate.vercel.app/api/quotes/random'
-        );
-        if (!response.ok) return;
-        const data = await response.json();
-        setZenQuote(data);
-      } catch (error) {
-        console.error('Erreur de chargement de la citation :', error);
-      }
-    };
-
-    fetchQuote();
-  }, []);
-
   // Warm IndexedDB cache for local library (best-effort, after idle)
   useEffect(() => {
-    setCachedAudios({});
     const titles = config
       .map(p => p.title)
       .filter(t => t !== 'whiteNoise' && t !== 'music' && t !== 'windCreator');
-    titles.push('chopin', 'piano');
+    LOCAL_MUSIC_TRACKS.forEach(track => titles.push(track.id.replace('-local', '')));
 
     const run = () => {
       cacheManager.warmLibrary(titles).catch(() => {});
@@ -312,10 +289,6 @@ export function ContextProvider({ children }) {
     () => ({
       theme,
       setTheme,
-      customSound,
-      setCustomSound,
-      currentInput,
-      setCurrentInput,
       snapshotMix,
       registerPlayerSituation,
       notification,
@@ -343,11 +316,6 @@ export function ContextProvider({ children }) {
       openScenesSheet,
       loadMix,
       clearActiveMix,
-      cachedAudios,
-      setCachedAudios,
-      playlist,
-      setPlaylist,
-      zenQuote,
       evolveEnabled,
       setEvolveEnabled,
       pendingSharedMix,
@@ -356,8 +324,6 @@ export function ContextProvider({ children }) {
     }),
     [
       theme,
-      customSound,
-      currentInput,
       snapshotMix,
       notification,
       savedSnaps,
@@ -371,9 +337,6 @@ export function ContextProvider({ children }) {
       activeMix,
       scenesSheetOpen,
       scenesSheetTab,
-      cachedAudios,
-      playlist,
-      zenQuote,
       loadMix,
       clearActiveMix,
       openScenesSheet,

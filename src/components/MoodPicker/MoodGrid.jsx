@@ -7,6 +7,7 @@ import {
 } from '../../utils/moodOfDay';
 import { generateRandomMix } from '../../utils/generateRandomMix';
 import {
+  describeWeatherError,
   fetchWeatherSuggestion,
   loadMoodFromSuggestion,
 } from '../../utils/weatherSuggest';
@@ -61,9 +62,9 @@ export function MoodGrid({ onSelect }) {
       const suggestion = await fetchWeatherSuggestion();
       loadMoodFromSuggestion(suggestion, { loadMix, setNotification });
       onSelect?.({ id: 'weather' });
-    } catch {
-      setNotification({ message: 'Location unavailable' });
-      setTimeout(() => setNotification(null), 3000);
+    } catch (err) {
+      setNotification({ message: describeWeatherError(err) });
+      setTimeout(() => setNotification(null), 4500);
     } finally {
       setWeatherLoading(false);
     }

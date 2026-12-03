@@ -67,10 +67,9 @@ function Player({ title, sourcePath, custom, speed, stopAll }) {
     mixFadeDuration,
     randomSnap,
     setNotification,
-    playlist,
-    setPlaylist,
     mixTransition,
   } = useContext(Context);
+  const [playlist, setPlaylist] = useState([]);
 
   const isWindCreator = checkIsWindCreator(title);
   const isLayeredCreator = isWindCreator;
@@ -171,8 +170,6 @@ function Player({ title, sourcePath, custom, speed, stopAll }) {
   const mixTransitionRef = useRef(mixTransition);
   const mixFadeDurationRef = useRef(mixFadeDuration);
   mixFadeDurationRef.current = mixFadeDuration;
-
-  const { setCustomSound } = useContext(Context);
 
   useEffect(() => {
     savedSnapsRef.current = savedSnaps;
@@ -1471,7 +1468,6 @@ function Player({ title, sourcePath, custom, speed, stopAll }) {
     playlistRef.current = updatedPlaylist;
 
     const nextTrack = updatedPlaylist[nextIndex];
-    setCustomSound(nextTrack);
     setNotification({
       message: `Now playing "${nextTrack.title}" by ${nextTrack.author}`,
     });

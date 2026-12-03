@@ -4,7 +4,7 @@ import { Context } from '../../context/context';
 import { MoodGrid } from '../MoodPicker/MoodGrid';
 import { SavedSnapsList } from '../SavedSnaps/SavedSnapsList';
 import { buildShareUrl } from '../../utils/mixShare';
-import '../MixesSheet/styles.css';
+import './mixes-sheet.css';
 import '../MoodPicker/styles.css';
 import './styles.css';
 
