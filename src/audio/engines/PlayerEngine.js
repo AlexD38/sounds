@@ -430,7 +430,8 @@ export class WindEngine extends BaseEngine {
 
   async build() {
     const ctx = this.ctx;
-    const noise = await createNoiseSource(ctx, 'pink');
+    // Stéréo décorrélée : chaque oreille reçoit son propre souffle.
+    const noise = await createNoiseSource(ctx, 'pink', { stereo: true });
     const { masterGain, layerNodes } = buildWindLayerGraph(
       ctx,
       noise.node,
@@ -471,9 +472,10 @@ export class WindEngine extends BaseEngine {
     this.strip?.modulation?.setMasterGain?.(value);
   }
 
-  /** Live update: the modulation loop reads params every tick (no rebuild). */
+  /** Live update: reschedule the modulation from now (no rebuild). */
   setWind(params) {
     this.params.wind = mergeWindParams(params);
+    this.strip?.modulation?.refresh?.();
   }
 
   transitionTo(params, seconds = FADE_IN_SECONDS) {

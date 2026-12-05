@@ -1,5 +1,3 @@
-import { perlinNoise } from './utils';
-
 // ---------------------------------------------------------------------------
 // Identité du player
 // ---------------------------------------------------------------------------
@@ -85,25 +83,9 @@ export const DEFAULT_WIND_PARAMS = {
 /** Plus de curseurs globaux — tout est fixé en dur. */
 export const WIND_GLOBAL_SLIDERS = [];
 
-/** Lissage volume (secondes) — assez court pour pouvoir redescendre à 0. */
-const VOLUME_SMOOTH = 0.08;
-
-/** Courbe d'intensité Perlin — fixé, plus de curseur UI. */
-const INTENSITY_CURVE = 4;
-
-/** Plancher de volume — fixé à 0. */
-const MIN_GAIN = 0;
-
-/** Intervalle de la boucle de modulation (ms). */
-const UPDATE_EVERY_MS = 80;
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function perlin01(x) {
-  return (perlinNoise(x) + 1) / 2;
-}
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
@@ -213,20 +195,27 @@ export function fillPinkNoise(samples) {
 }
 
 // ---------------------------------------------------------------------------
-// 2) Graphe : toujours MAX_WIND_LAYERS slots (slots inutilisés = gain 0)
+// 2) Graphe
+//
+//   bruit rose stéréo ─┬─ piste i : HP → LP → gain → pan ─┐
+//                      ├─ sifflement : bande étroite → gain ┼─ masterGain
+//                      └─ grondement : LP grave → gain ─────┘
+//
+// Toujours MAX_WIND_LAYERS slots (slots inutilisés = gain 0).
 // ---------------------------------------------------------------------------
 
 /**
- * Pink-noise input (see src/audio/noise.js) → MAX_WIND_LAYERS filter slots.
  * @returns {{
  *   masterGain: GainNode,
- *   layerNodes: Array<{ highpass: BiquadFilterNode, lowpass: BiquadFilterNode, gain: GainNode }>
+ *   layerNodes: Array<{ highpass: BiquadFilterNode, lowpass: BiquadFilterNode, gain: GainNode, panner: StereoPannerNode }>
  * }}
+ * `layerNodes.whistle` / `layerNodes.rumble` hold the two shared voices.
  */
 export function buildWindLayerGraph(audioCtx, inputNode, initialLayers) {
   const layersConfig = Array.isArray(initialLayers)
     ? initialLayers
     : DEFAULT_WIND_PARAMS.layers;
+  const t = audioCtx.currentTime;
 
   const masterGain = audioCtx.createGain();
   masterGain.gain.value = 0;
@@ -238,52 +227,267 @@ export function buildWindLayerGraph(audioCtx, inputNode, initialLayers) {
 
     const highpass = audioCtx.createBiquadFilter();
     highpass.type = 'highpass';
-    highpass.frequency.setValueAtTime(cfg.highpass, audioCtx.currentTime);
-    highpass.Q.setValueAtTime(0.7, audioCtx.currentTime);
+    highpass.frequency.setValueAtTime(cfg.highpass, t);
+    highpass.Q.setValueAtTime(0.7, t);
 
     const lowpass = audioCtx.createBiquadFilter();
     lowpass.type = 'lowpass';
-    lowpass.frequency.setValueAtTime(cfg.lowpass, audioCtx.currentTime);
-    lowpass.Q.setValueAtTime(0.7, audioCtx.currentTime);
+    lowpass.frequency.setValueAtTime(cfg.lowpass, t);
+    lowpass.Q.setValueAtTime(0.7, t);
 
     const gain = audioCtx.createGain();
     gain.gain.value = 0;
 
+    const panner = audioCtx.createStereoPanner();
+    panner.pan.value = 0;
+
     inputNode.connect(highpass);
     highpass.connect(lowpass);
     lowpass.connect(gain);
-    gain.connect(masterGain);
+    gain.connect(panner);
+    panner.connect(masterGain);
 
-    layerNodes.push({ highpass, lowpass, gain });
+    layerNodes.push({ highpass, lowpass, gain, panner });
   }
 
+  // Sifflement (vent dans les câbles / interstices) : bande très étroite.
+  const whistleFilter = audioCtx.createBiquadFilter();
+  whistleFilter.type = 'bandpass';
+  whistleFilter.frequency.setValueAtTime(700, t);
+  whistleFilter.Q.setValueAtTime(WHISTLE_Q, t);
+  const whistleGain = audioCtx.createGain();
+  whistleGain.gain.value = 0;
+  inputNode.connect(whistleFilter);
+  whistleFilter.connect(whistleGain);
+  whistleGain.connect(masterGain);
+
+  // Grondement : le corps grave du vent.
+  const rumbleFilter = audioCtx.createBiquadFilter();
+  rumbleFilter.type = 'lowpass';
+  rumbleFilter.frequency.setValueAtTime(RUMBLE_CUTOFF, t);
+  rumbleFilter.Q.setValueAtTime(0.5, t);
+  const rumbleGain = audioCtx.createGain();
+  rumbleGain.gain.value = 0;
+  inputNode.connect(rumbleFilter);
+  rumbleFilter.connect(rumbleGain);
+  rumbleGain.connect(masterGain);
+
+  layerNodes.whistle = { filter: whistleFilter, gain: whistleGain };
+  layerNodes.rumble = { filter: rumbleFilter, gain: rumbleGain };
+
   return { masterGain, layerNodes };
+}
+
+function safeDisconnect(node) {
+  try {
+    node?.disconnect();
+  } catch {
+    /* already disconnected */
+  }
 }
 
 export function disconnectWindLayerGraph(layerNodes) {
   if (!layerNodes) return;
   for (const nodes of layerNodes) {
     if (!nodes) continue;
-    try {
-      nodes.highpass.disconnect();
-    } catch {
-      /* already disconnected */
-    }
-    try {
-      nodes.lowpass.disconnect();
-    } catch {
-      /* already disconnected */
-    }
-    try {
-      nodes.gain.disconnect();
-    } catch {
-      /* already disconnected */
-    }
+    safeDisconnect(nodes.highpass);
+    safeDisconnect(nodes.lowpass);
+    safeDisconnect(nodes.gain);
+    safeDisconnect(nodes.panner);
+  }
+  for (const voice of [layerNodes.whistle, layerNodes.rumble]) {
+    safeDisconnect(voice?.filter);
+    safeDisconnect(voice?.gain);
   }
 }
 
 // ---------------------------------------------------------------------------
-// 3) Modulation
+// 3) Modèle de vent
+//
+// Une seule « vitesse de vent » globale (houle lente + rafales) pilote toutes
+// les pistes, chacune ajoutant sa propre turbulence à sa `speed`. Chaque
+// enveloppe monte vite et retombe lentement (comme une vraie rafale). La
+// vitesse ouvre les filtres (rafale = plus brillante), élargit la stéréo,
+// fait monter le sifflement et gonfle le grondement.
+// ---------------------------------------------------------------------------
+
+/** Pas de simulation (s) — `speed` avance le bruit d'autant par pas. */
+const STEP = 0.08;
+/** Horizon programmé à l'avance sur l'horloge audio (s). */
+const LOOKAHEAD = 1.5;
+/** Fréquence de remplissage de l'horizon (ms). */
+const REFILL_EVERY_MS = 250;
+/** Le vent ne retombe jamais au silence complet. */
+const GAIN_FLOOR = 0.12;
+/** Courbe d'intensité (>1 = rafales plus marquées). */
+const INTENSITY_CURVE = 2.2;
+/** Constantes de temps (s) de l'enveloppe des rafales. */
+const GUST_ATTACK = 0.45;
+const GUST_RELEASE = 2.2;
+/** Part du vent global dans chaque piste (le reste = turbulence propre). */
+const GLOBAL_SHARE = 0.55;
+/** Avance du bruit global par pas (rafales ~ 7 s, houle ~ 30 s). */
+const GLOBAL_RATE = 0.012;
+const SWELL_RATIO = 0.22;
+const PAN_RATE = 0.004;
+const PAN_DEPTH = 0.4;
+const WHISTLE_Q = 22;
+const WHISTLE_LEVEL = 1.8;
+const RUMBLE_CUTOFF = 140;
+const RUMBLE_LEVEL = 0.55;
+
+// Bruit de gradient 1D à gradients aléatoires (moins régulier que ±x).
+const GRADIENTS = Float32Array.from({ length: 256 }, () => Math.random() * 2 - 1);
+
+function gradientNoise(x) {
+  const i = Math.floor(x);
+  const f = x - i;
+  const a = GRADIENTS[i & 255] * f;
+  const b = GRADIENTS[(i + 1) & 255] * (f - 1);
+  const u = f * f * f * (f * (f * 6 - 15) + 10);
+  return (a + u * (b - a)) * 2;
+}
+
+/** Bruit fractal (3 octaves) ramené dans [0, 1]. */
+function fbm01(x) {
+  const v =
+    0.57 * gradientNoise(x) +
+    0.29 * gradientNoise(x * 2.03 + 17.1) +
+    0.14 * gradientNoise(x * 4.11 + 41.7);
+  return clamp(0.5 + v * 0.75, 0, 1);
+}
+
+/** Étire autour du milieu pour des creux et des rafales plus francs. */
+function contrast(v, amount = 2.4) {
+  return clamp(0.5 + (v - 0.5) * amount, 0, 1);
+}
+
+/** Suiveur d'enveloppe asymétrique : attaque rapide, relâche lente. */
+function follow(current, target, tauScale = 1) {
+  const tau = (target > current ? GUST_ATTACK : GUST_RELEASE) * tauScale;
+  return current + (target - current) * (1 - Math.exp(-STEP / tau));
+}
+
+function createWindState() {
+  const seed = () => Math.random() * 200;
+  return {
+    globalTime: seed(),
+    globalEnv: 0.35,
+    whistleTime: seed(),
+    layers: Array.from({ length: MAX_WIND_LAYERS }, () => ({
+      time: seed(),
+      panTime: seed(),
+      env: 0.35,
+    })),
+  };
+}
+
+function cloneWindState(state) {
+  return {
+    ...state,
+    layers: state.layers.map(layer => ({ ...layer })),
+  };
+}
+
+/**
+ * Avance la simulation d'un pas et renvoie les valeurs cibles des nœuds.
+ * Mute `state`.
+ */
+function stepWind(state, layers) {
+  const swell = fbm01(state.globalTime * SWELL_RATIO);
+  const gust = contrast(fbm01(state.globalTime));
+  state.globalEnv = follow(state.globalEnv, 0.4 * swell + 0.6 * gust);
+  state.globalTime += GLOBAL_RATE;
+  const g = state.globalEnv;
+
+  const out = { layers: [], whistleFreq: 0, whistleGain: 0, rumbleGain: 0 };
+  let activeVolume = 0;
+
+  for (let i = 0; i < MAX_WIND_LAYERS; i++) {
+    const layer = layers[i];
+    const ls = state.layers[i];
+
+    const hpHz = clamp(layer?.highpass ?? DEFAULT_LAYER_SETTINGS.highpass, 20, 8000);
+    const lpHz = clamp(Math.max(layer?.lowpass ?? DEFAULT_LAYER_SETTINGS.lowpass, hpHz + 50), 80, 16000);
+
+    if (!layer || !layer.enabled) {
+      out.layers.push({ gain: 0, highpass: hpHz, lowpass: lpHz, pan: 0 });
+      continue;
+    }
+
+    const speed = Math.max(0.0001, layer.speed);
+    const own = contrast(fbm01(ls.time));
+    ls.time += speed;
+    // Les pistes rapides réagissent plus vite.
+    const tauScale = clamp(DEFAULT_LAYER_SETTINGS.speed / speed, 0.4, 2.5);
+    ls.env = follow(ls.env, GLOBAL_SHARE * g + (1 - GLOBAL_SHARE) * own, tauScale);
+    // Re-étirer : le mélange global/propre tasse la dynamique vers le milieu.
+    const env = contrast(ls.env, 1.5);
+
+    const intensity = GAIN_FLOOR + (1 - GAIN_FLOOR) * Math.pow(env, INTENSITY_CURVE);
+    // La bande réglée par l'utilisateur est l'ouverture maximale (rafale) :
+    // au calme le passe-bas se referme vers le grave (en log).
+    const lowpass = hpHz * Math.pow(lpHz / hpHz, 0.5 + 0.5 * env);
+    const highpass = hpHz * (0.85 + 0.25 * env);
+    ls.panTime += PAN_RATE * (1 + i * 0.37);
+    const pan = gradientNoise(ls.panTime) * PAN_DEPTH * (0.35 + 0.65 * env);
+
+    out.layers.push({
+      gain: Math.max(0, layer.volume * intensity),
+      highpass,
+      lowpass: Math.max(lowpass, highpass + 50),
+      pan: clamp(pan, -1, 1),
+    });
+    activeVolume += layer.volume;
+  }
+
+  // Sifflement : n'apparaît que dans les rafales fortes, hauteur liée au vent.
+  const level = Math.min(1, activeVolume);
+  state.whistleTime += 0.03;
+  out.whistleFreq = 420 + 900 * g + 60 * gradientNoise(state.whistleTime);
+  out.whistleGain = WHISTLE_LEVEL * level * Math.pow(clamp((g - 0.55) / 0.45, 0, 1), 2);
+  out.rumbleGain = RUMBLE_LEVEL * level * (0.3 + 0.7 * g);
+
+  return out;
+}
+
+/** Fige un AudioParam à sa valeur courante à `time` (sans saut). */
+function holdParam(param, time) {
+  if (typeof param.cancelAndHoldAtTime === 'function') {
+    param.cancelAndHoldAtTime(time);
+  } else {
+    const current = param.value;
+    param.cancelScheduledValues(time);
+    param.setValueAtTime(current, time);
+  }
+}
+
+function windParams(layerNodes) {
+  const list = [];
+  for (const nodes of layerNodes) {
+    list.push(nodes.gain.gain, nodes.highpass.frequency, nodes.lowpass.frequency, nodes.panner.pan);
+  }
+  list.push(layerNodes.whistle.filter.frequency, layerNodes.whistle.gain.gain, layerNodes.rumble.gain.gain);
+  return list;
+}
+
+function rampAll(layerNodes, values, time) {
+  for (let i = 0; i < MAX_WIND_LAYERS; i++) {
+    const nodes = layerNodes[i];
+    const v = values.layers[i];
+    nodes.gain.gain.linearRampToValueAtTime(v.gain, time);
+    nodes.highpass.frequency.linearRampToValueAtTime(v.highpass, time);
+    nodes.lowpass.frequency.linearRampToValueAtTime(v.lowpass, time);
+    nodes.panner.pan.linearRampToValueAtTime(v.pan, time);
+  }
+  layerNodes.whistle.filter.frequency.linearRampToValueAtTime(values.whistleFreq, time);
+  layerNodes.whistle.gain.gain.linearRampToValueAtTime(values.whistleGain, time);
+  layerNodes.rumble.gain.gain.linearRampToValueAtTime(values.rumbleGain, time);
+}
+
+// ---------------------------------------------------------------------------
+// 4) Modulation — programmée à l'avance sur l'horloge audio, pour que le vent
+// continue de bouger même si les timers JS sont ralentis (onglet caché).
 // ---------------------------------------------------------------------------
 
 export function startWindModulation({
@@ -301,11 +505,6 @@ export function startWindModulation({
     clearInterval(intervalRef.current);
   }
 
-  const layerTime = Array.from(
-    { length: MAX_WIND_LAYERS },
-    () => Math.random() * 100
-  );
-
   const startTime = audioCtx.currentTime;
   const fadeSec = fadeInSeconds > 0 ? fadeInSeconds : 0.4;
   masterGain.gain.cancelScheduledValues(startTime);
@@ -313,60 +512,65 @@ export function startWindModulation({
   masterGain.gain.linearRampToValueAtTime(maxGain, startTime + fadeSec);
 
   const readParams = () => mergeWindParams(getParams?.());
+  const params = windParams(layerNodes);
 
-  const tick = () => {
-    if (!masterGain || !audioCtx) return;
+  let state = createWindState();
+  // Instantanés de l'état à chaque point programmé, pour pouvoir
+  // reprogrammer depuis « maintenant » quand l'utilisateur touche un réglage.
+  let scheduled = [];
+  let horizon = startTime;
 
-    const params = readParams();
+  // Point de départ, sans rampe depuis 0.
+  const first = stepWind(state, readParams().layers);
+  for (const param of params) holdParam(param, startTime);
+  rampAll(layerNodes, first, startTime + 0.01);
+  horizon = startTime + 0.01;
+
+  const fill = () => {
     const now = audioCtx.currentTime;
-    const curve = INTENSITY_CURVE;
-    const smooth = VOLUME_SMOOTH;
-    const floor = MIN_GAIN;
-    const layers = params.layers;
-
-    for (let i = 0; i < MAX_WIND_LAYERS; i++) {
-      const nodes = layerNodes[i];
-      const layer = layers[i];
-      if (!nodes) continue;
-
-      // Slot sans piste → silence
-      if (!layer) {
-        nodes.gain.gain.setTargetAtTime(0, now, smooth);
-        continue;
-      }
-
-      const hpHz = clamp(layer.highpass, 20, 8000);
-      const lpHz = clamp(Math.max(layer.lowpass, hpHz + 50), 80, 16000);
-      nodes.highpass.frequency.setTargetAtTime(hpHz, now, 0.05);
-      nodes.lowpass.frequency.setTargetAtTime(lpHz, now, 0.05);
-
-      if (!layer.enabled) {
-        nodes.gain.gain.setTargetAtTime(0, now, smooth);
-        continue;
-      }
-
-      const raw = perlin01(layerTime[i]);
-      const intensity = Math.pow(raw, curve);
-      const layerGain = layer.volume * (floor + intensity * (1 - floor));
-
-      nodes.gain.gain.setTargetAtTime(Math.max(0, layerGain), now, smooth);
-      layerTime[i] += Math.max(0.0001, layer.speed);
+    scheduled = scheduled.filter(point => point.time > now);
+    // Après une longue pause des timers, repartir de maintenant.
+    if (horizon < now) {
+      for (const param of params) holdParam(param, now);
+      horizon = now;
+    }
+    const layers = readParams().layers;
+    while (horizon < now + LOOKAHEAD) {
+      const snapshot = cloneWindState(state);
+      const values = stepWind(state, layers);
+      horizon += STEP;
+      rampAll(layerNodes, values, horizon);
+      scheduled.push({ time: horizon, state: snapshot });
     }
   };
 
-  tick();
+  /** Réglages changés : jeter le futur programmé et le recalculer. */
+  const refresh = () => {
+    const now = audioCtx.currentTime;
+    const from = now + 0.03;
+    const keep = scheduled.find(point => point.time >= from);
+    if (keep) state = keep.state;
+    scheduled = [];
+    for (const param of params) holdParam(param, from);
+    horizon = from;
+    fill();
+  };
+
+  fill();
 
   const schedule = () => {
-    intervalRef.current = setInterval(tick, UPDATE_EVERY_MS);
+    intervalRef.current = setInterval(fill, REFILL_EVERY_MS);
   };
 
   schedule();
 
-  // Gardé pour compat Player (plus de changement live de l'intervalle)
+  // Gardé pour compat Player
   intervalRef.restart = () => {
     if (intervalRef.current) clearInterval(intervalRef.current);
     schedule();
   };
+
+  intervalRef.refresh = refresh;
 
   intervalRef.setMasterGain = value => {
     if (!masterGain || !audioCtx) return;
