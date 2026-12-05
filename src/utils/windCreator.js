@@ -247,6 +247,10 @@ export function buildWindLayerGraph(audioCtx, inputNode, initialLayers) {
     gain.connect(panner);
     panner.connect(masterGain);
 
+    setBlockRate(highpass.frequency);
+    setBlockRate(lowpass.frequency);
+    setBlockRate(panner.pan);
+
     layerNodes.push({ highpass, lowpass, gain, panner });
   }
 
@@ -255,6 +259,7 @@ export function buildWindLayerGraph(audioCtx, inputNode, initialLayers) {
   whistleFilter.type = 'bandpass';
   whistleFilter.frequency.setValueAtTime(700, t);
   whistleFilter.Q.setValueAtTime(WHISTLE_Q, t);
+  setBlockRate(whistleFilter.frequency);
   const whistleGain = audioCtx.createGain();
   whistleGain.gain.value = 0;
   inputNode.connect(whistleFilter);
@@ -276,6 +281,19 @@ export function buildWindLayerGraph(audioCtx, inputNode, initialLayers) {
   layerNodes.rumble = { filter: rumbleFilter, gain: rumbleGain };
 
   return { masterGain, layerNodes };
+}
+
+/**
+ * Calcule le paramètre une fois par bloc de 128 échantillons au lieu de
+ * chaque échantillon. Pour une fréquence de filtre automatisée, ça évite de
+ * recalculer les coefficients 48 000 fois par seconde (trop lourd sur mobile).
+ */
+function setBlockRate(param) {
+  try {
+    param.automationRate = 'k-rate';
+  } catch {
+    /* navigateur sans automationRate : reste a-rate */
+  }
 }
 
 function safeDisconnect(node) {
@@ -411,7 +429,7 @@ function stepWind(state, layers) {
     const lpHz = clamp(Math.max(layer?.lowpass ?? DEFAULT_LAYER_SETTINGS.lowpass, hpHz + 50), 80, 16000);
 
     if (!layer || !layer.enabled) {
-      out.layers.push({ gain: 0, highpass: hpHz, lowpass: lpHz, pan: 0 });
+      out.layers.push({ active: false, gain: 0, highpass: hpHz, lowpass: lpHz, pan: 0 });
       continue;
     }
 
@@ -433,6 +451,7 @@ function stepWind(state, layers) {
     const pan = gradientNoise(ls.panTime) * PAN_DEPTH * (0.35 + 0.65 * env);
 
     out.layers.push({
+      active: true,
       gain: Math.max(0, layer.volume * intensity),
       highpass,
       lowpass: Math.max(lowpass, highpass + 50),
@@ -476,6 +495,8 @@ function rampAll(layerNodes, values, time) {
     const nodes = layerNodes[i];
     const v = values.layers[i];
     nodes.gain.gain.linearRampToValueAtTime(v.gain, time);
+    // Slot muet : ne rien automatiser d'autre (filtres figés = quasi gratuits).
+    if (!v.active) continue;
     nodes.highpass.frequency.linearRampToValueAtTime(v.highpass, time);
     nodes.lowpass.frequency.linearRampToValueAtTime(v.lowpass, time);
     nodes.panner.pan.linearRampToValueAtTime(v.pan, time);
