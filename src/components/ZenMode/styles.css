@@ -153,6 +153,33 @@ html.is-zen .app {
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border);
   color: var(--color-accent-bright);
+  overflow: hidden;
+  animation: zen-sound-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Width and margin collapse too, so neighbours glide instead of jumping. */
+.zen__sound--leaving {
+  animation: zen-sound-out 0.6s ease forwards;
+}
+
+@keyframes zen-sound-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+    width: 0;
+    margin-inline: -0.375rem;
+    border-width: 0;
+  }
+}
+
+@keyframes zen-sound-out {
+  to {
+    opacity: 0;
+    transform: scale(0.6);
+    width: 0;
+    margin-inline: -0.375rem;
+    border-width: 0;
+  }
 }
 
 .zen__hint {
@@ -174,6 +201,10 @@ html.is-zen .app {
 @media (prefers-reduced-motion: reduce) {
   .zen__ring {
     animation: none;
+  }
+  .zen__sound,
+  .zen__sound--leaving {
+    animation-duration: 0.01s;
   }
 }
 

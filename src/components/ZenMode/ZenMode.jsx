@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Context } from '../../context/context';
 import { getPlayingEntries, useMixSnapshot } from '../../store/mixStore';
@@ -21,6 +21,57 @@ export function ZenButton({ onEnter }) {
   );
 }
 
+const SOUND_LEAVE_MS = 600;
+
+/**
+ * Keeps sounds that just stopped rendered (flagged `leaving`) long enough to
+ * play their exit animation, so icons fade in and out instead of popping.
+ */
+function useSoundPresence(playing) {
+  const [items, setItems] = useState(() => playing.map(p => ({ ...p, leaving: false })));
+  const timers = useRef(new Map());
+  const playingKey = playing.map(p => p.playerTitle).join('|');
+
+  useEffect(() => {
+    const live = new Set(playing.map(p => p.playerTitle));
+    setItems(prev => {
+      const next = prev.map(item =>
+        live.has(item.playerTitle) ? { ...item, leaving: false } : { ...item, leaving: true }
+      );
+      for (const p of playing) {
+        if (!prev.some(item => item.playerTitle === p.playerTitle)) next.push({ ...p, leaving: false });
+      }
+      return next;
+    });
+    for (const [title, timer] of timers.current) {
+      if (live.has(title)) {
+        clearTimeout(timer);
+        timers.current.delete(title);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playingKey]);
+
+  useEffect(() => {
+    for (const item of items) {
+      if (item.leaving && !timers.current.has(item.playerTitle)) {
+        const timer = setTimeout(() => {
+          timers.current.delete(item.playerTitle);
+          setItems(prev => prev.filter(i => !(i.playerTitle === item.playerTitle && i.leaving)));
+        }, SOUND_LEAVE_MS);
+        timers.current.set(item.playerTitle, timer);
+      }
+    }
+  }, [items]);
+
+  useEffect(() => {
+    const map = timers.current;
+    return () => map.forEach(clearTimeout);
+  }, []);
+
+  return items;
+}
+
 /**
  * Minimal full-screen view: only the living background, the mix name and
  * the sounds that play. Any tap or key press brings the full UI back.
@@ -28,6 +79,7 @@ export function ZenButton({ onEnter }) {
 export function ZenMode({ onExit }) {
   const { activeMix } = useContext(Context);
   const playing = getPlayingEntries(useMixSnapshot());
+  const sounds = useSoundPresence(playing);
   const [hintVisible, setHintVisible] = useState(true);
 
   useEffect(() => {
@@ -67,10 +119,15 @@ export function ZenMode({ onExit }) {
           </span>
         </div>
         <p className="zen__title">{title}</p>
-        {playing.length > 0 && (
+        {sounds.length > 0 && (
           <ul className="zen__sounds" aria-label="Playing">
-            {playing.map(p => (
-              <li key={p.playerTitle} className="zen__sound" title={formatPlayerLabel(p.playerTitle)}>
+            {sounds.map(p => (
+              <li
+                key={p.playerTitle}
+                className={`zen__sound${p.leaving ? ' zen__sound--leaving' : ''}`}
+                title={formatPlayerLabel(p.playerTitle)}
+                aria-hidden={p.leaving || undefined}
+              >
                 <PlayerTitle title={p.playerTitle} isPlaying={true} />
               </li>
             ))}

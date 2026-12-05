@@ -8,6 +8,7 @@ import { BottomBar } from './components/BottomBar/BottomBar';
 import { SharedMixPrompt } from './components/SharedMixPrompt/SharedMixPrompt';
 import { ResumeBanner } from './components/ResumeBanner/ResumeBanner';
 import { ZenButton, ZenMode } from './components/ZenMode/ZenMode';
+import { useAutoZen } from './components/ZenMode/useAutoZen';
 import { Timer } from './components/timer/Timer';
 import { config } from './ref/random.config';
 
@@ -50,7 +51,9 @@ function useHeaderFade() {
 function App() {
   const [titleShort, setTitleShort] = useState(false);
   const [zen, setZen] = useState(false);
+  const enterZen = useCallback(() => setZen(true), []);
   const exitZen = useCallback(() => setZen(false), []);
+  useAutoZen(!zen, enterZen);
 
   useEffect(() => {
     document.documentElement.classList.toggle('is-zen', zen);
@@ -87,7 +90,7 @@ function App() {
         </h1>
         <div className="top-actions">
           <Timer />
-          <ZenButton onEnter={() => setZen(true)} />
+          <ZenButton onEnter={enterZen} />
           <ThemePicker />
         </div>
       </header>
