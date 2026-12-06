@@ -241,7 +241,8 @@ export function buildWindLayerGraph(audioCtx, inputNode, initialLayers) {
     const panner = audioCtx.createStereoPanner();
     panner.pan.value = 0;
 
-    inputNode.connect(highpass);
+    // Pas de connexion à la source ici : startWindModulation ne branche que
+    // les voix audibles (une voix débranchée ne coûte rien au rendu).
     highpass.connect(lowpass);
     lowpass.connect(gain);
     gain.connect(panner);
@@ -251,7 +252,7 @@ export function buildWindLayerGraph(audioCtx, inputNode, initialLayers) {
     setBlockRate(lowpass.frequency);
     setBlockRate(panner.pan);
 
-    layerNodes.push({ highpass, lowpass, gain, panner });
+    layerNodes.push({ highpass, lowpass, gain, panner, entry: highpass });
   }
 
   // Sifflement (vent dans les câbles / interstices) : bande très étroite.
@@ -262,7 +263,6 @@ export function buildWindLayerGraph(audioCtx, inputNode, initialLayers) {
   setBlockRate(whistleFilter.frequency);
   const whistleGain = audioCtx.createGain();
   whistleGain.gain.value = 0;
-  inputNode.connect(whistleFilter);
   whistleFilter.connect(whistleGain);
   whistleGain.connect(masterGain);
 
@@ -277,10 +277,53 @@ export function buildWindLayerGraph(audioCtx, inputNode, initialLayers) {
   rumbleFilter.connect(rumbleGain);
   rumbleGain.connect(masterGain);
 
-  layerNodes.whistle = { filter: whistleFilter, gain: whistleGain };
+  layerNodes.whistle = { filter: whistleFilter, gain: whistleGain, entry: whistleFilter };
   layerNodes.rumble = { filter: rumbleFilter, gain: rumbleGain };
 
+  layerNodes.input = inputNode;
+
   return { masterGain, layerNodes };
+}
+
+// ---------------------------------------------------------------------------
+// Branchement paresseux : sur un mobile d'entrée de gamme, chaque filtre
+// qui tourne pour rien suffit à provoquer des micro-coupures. Une voix n'est
+// reliée à la source que tant que son gain programmé n'est pas nul.
+// ---------------------------------------------------------------------------
+
+function connectVoice(input, voice) {
+  if (voice.connected) return;
+  input.connect(voice.entry);
+  voice.connected = true;
+}
+
+function disconnectVoice(input, voice) {
+  if (!voice.connected) return;
+  try {
+    input.disconnect(voice.entry);
+  } catch {
+    /* already disconnected */
+  }
+  voice.connected = false;
+}
+
+/** Note qu'une voix est programmée à `gain` au temps `time`. */
+function trackVoice(input, voice, gain, time) {
+  if (gain > 0) {
+    voice.offAt = null;
+    connectVoice(input, voice);
+  } else if (voice.offAt == null) {
+    voice.offAt = time;
+  }
+}
+
+/** Débranche les voix restées muettes depuis qu'elles ont atteint 0. */
+function releaseSilentVoices(layerNodes, now) {
+  for (const voice of [...layerNodes, layerNodes.whistle]) {
+    if (voice.connected && voice.offAt != null && now > voice.offAt + 0.1) {
+      disconnectVoice(layerNodes.input, voice);
+    }
+  }
 }
 
 /**
@@ -495,6 +538,7 @@ function rampAll(layerNodes, values, time) {
     const nodes = layerNodes[i];
     const v = values.layers[i];
     nodes.gain.gain.linearRampToValueAtTime(v.gain, time);
+    trackVoice(layerNodes.input, nodes, v.gain, time);
     // Slot muet : ne rien automatiser d'autre (filtres figés = quasi gratuits).
     if (!v.active) continue;
     nodes.highpass.frequency.linearRampToValueAtTime(v.highpass, time);
@@ -503,6 +547,7 @@ function rampAll(layerNodes, values, time) {
   }
   layerNodes.whistle.filter.frequency.linearRampToValueAtTime(values.whistleFreq, time);
   layerNodes.whistle.gain.gain.linearRampToValueAtTime(values.whistleGain, time);
+  trackVoice(layerNodes.input, layerNodes.whistle, values.whistleGain, time);
   layerNodes.rumble.gain.gain.linearRampToValueAtTime(values.rumbleGain, time);
 }
 
@@ -563,6 +608,7 @@ export function startWindModulation({
       rampAll(layerNodes, values, horizon);
       scheduled.push({ time: horizon, state: snapshot });
     }
+    releaseSilentVoices(layerNodes, now);
   };
 
   /** Réglages changés : jeter le futur programmé et le recalculer. */
@@ -572,6 +618,7 @@ export function startWindModulation({
     const keep = scheduled.find(point => point.time >= from);
     if (keep) state = keep.state;
     scheduled = [];
+    for (const voice of [...layerNodes, layerNodes.whistle]) voice.offAt = null;
     for (const param of params) holdParam(param, from);
     horizon = from;
     fill();

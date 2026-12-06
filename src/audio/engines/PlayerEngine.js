@@ -430,8 +430,9 @@ export class WindEngine extends BaseEngine {
 
   async build() {
     const ctx = this.ctx;
-    // Stéréo décorrélée : chaque oreille reçoit son propre souffle.
-    const noise = await createNoiseSource(ctx, 'pink', { stereo: true });
+    // Mono : chaque filtre traite un seul canal (la stéréo doublait le coût
+    // et faisait hoqueter les mobiles modestes). L'espace vient des panners.
+    const noise = await createNoiseSource(ctx, 'pink');
     const { masterGain, layerNodes } = buildWindLayerGraph(
       ctx,
       noise.node,
