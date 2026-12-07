@@ -6,6 +6,11 @@
  * category – grid section (see SOUND_CATEGORIES)
  * tags     – mood families, used by Evolve to stay "in the spirit" of a mix
  * speed    – playback-rate slider available
+ * reverb   – sample gets Reverb / Room controls (convolver send)
+ * randomStart – loop starts at a random point (recordings with a strong
+ *            opening that would otherwise be heard on every launch)
+ * bright   – content lives in the highs: tone filter starts (and is
+ *            randomized) wide open instead of the usual ~1.8 kHz
  */
 export const SOUND_CATEGORIES = [
   { id: 'nature', label: 'Nature', icon: 'tree' },
@@ -204,6 +209,27 @@ export const config = [
     category: 'noise',
     tags: ['calm', 'sleep', 'eerie'],
     titleSuggestions: ['wind'],
+  },
+  {
+    // "Koshi Wind Chimes, Medium" by Kinoton — freesound.org/s/378431 (CC0)
+    title: 'koshiChime',
+    kind: 'sample',
+    category: 'indoor',
+    tags: ['calm', 'focus', 'sleep'],
+    titleSuggestions: ['koshi', 'chimes'],
+    bright: true,
+    reverb: true,
+    randomStart: true,
+    speed: true,
+  },
+  {
+    // "bamboo.wav" (bamboo wind chimes) by gmni — freesound.org/s/67046 (CC0)
+    title: 'bambooChime',
+    kind: 'sample',
+    category: 'nature',
+    tags: ['calm', 'bright', 'nature'],
+    titleSuggestions: ['bamboo', 'chimes'],
+    bright: true,
   },
   {
     title: 'music',

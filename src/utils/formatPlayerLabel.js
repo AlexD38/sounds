@@ -5,6 +5,8 @@ export const formatPlayerLabel = title => {
     heavyRain: 'Heavy Rain',
     birdWoods: 'Bird Woods',
     windCreator: 'Wind',
+    koshiChime: 'Koshi',
+    bambooChime: 'Bamboo',
   };
   if (labels[title]) return labels[title];
   return title

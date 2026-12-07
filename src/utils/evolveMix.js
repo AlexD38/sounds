@@ -1,4 +1,4 @@
-import { config } from '../ref/random.config';
+import { config, getSoundConfig } from '../ref/random.config';
 import { hasFreesoundApiKey } from '../ref/localMusic';
 import { randomWindParams } from '../ref/windPresets';
 import { isWindCreator } from './windCreator';
@@ -60,7 +60,9 @@ function pickVolume() {
   return 0.55 + Math.random() * 0.9;
 }
 
-function pickFilter() {
+function pickFilter(title) {
+  // Sons « brillants » (carillons) : ne pas étouffer leurs aigus.
+  if (getSoundConfig(title)?.bright) return 5000 + Math.floor(Math.random() * 3000);
   return 700 + Math.floor(Math.random() * 1400);
 }
 
@@ -74,7 +76,7 @@ function buildPlayerEntry(targetedPlayer) {
     playerTitle: targetedPlayer.title,
     isPlaying: true,
     volume: pickVolume(),
-    filter: isWindCreator(targetedPlayer.title) ? 900 : pickFilter(),
+    filter: isWindCreator(targetedPlayer.title) ? 900 : pickFilter(targetedPlayer.title),
   };
   const speed = pickSpeed(targetedPlayer.speed);
   if (speed != null) entry.speed = speed;
@@ -129,7 +131,7 @@ export function getPool(playing = [], scope = 'explore') {
 function nudgeEntry(entry) {
   const next = { ...entry, volume: pickVolume() };
   if (isWindCreator(entry.playerTitle)) next.windParams = randomWindParams();
-  else next.filter = pickFilter();
+  else next.filter = pickFilter(entry.playerTitle);
   return next;
 }
 

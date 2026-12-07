@@ -1,4 +1,4 @@
-import { config } from '../ref/random.config';
+import { config, getSoundConfig } from '../ref/random.config';
 import { notify } from '../store/notifications';
 import { hasFreesoundApiKey } from '../ref/localMusic';
 import { randomWindParams } from '../ref/windPresets';
@@ -8,7 +8,9 @@ function pickVolume() {
   return 0.55 + Math.random() * 0.9;
 }
 
-function pickFilter() {
+function pickFilter(title) {
+  // Sons « brillants » (carillons) : ne pas étouffer leurs aigus.
+  if (getSoundConfig(title)?.bright) return 5000 + Math.floor(Math.random() * 3000);
   return 700 + Math.floor(Math.random() * 1400);
 }
 
@@ -50,7 +52,7 @@ export function generateRandomMix({ loadMix }) {
       playerTitle: targetedPlayer.title,
       isPlaying: true,
       volume: pickVolume(),
-      filter: isWindCreator(targetedPlayer.title) ? 900 : pickFilter(),
+      filter: isWindCreator(targetedPlayer.title) ? 900 : pickFilter(targetedPlayer.title),
     };
 
     const speed = pickSpeed(targetedPlayer.speed);

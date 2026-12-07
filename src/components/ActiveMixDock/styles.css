@@ -860,7 +860,7 @@
   }
 }
 
-/* --- Labelled slider rows & advanced section --------------------------------- */
+/* --- Labelled slider rows ---------------------------------------------------- */
 .active-player-card__row-text {
   flex: 0 0 3.6rem;
   font-size: 0.72rem;
@@ -868,23 +868,7 @@
   color: var(--color-text-muted);
 }
 
-.active-player-card__advanced-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  align-self: flex-start;
-  margin-top: 0.15rem;
-  padding: 0.3rem 0.1rem;
-  border: none;
-  background: none;
-  color: var(--color-accent-bright);
-  font: inherit;
-  font-size: 0.75rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.active-player-card__advanced {
+.active-player-card__extra-controls {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -897,7 +881,6 @@
 }
 
 .active-player-card__range:focus-visible,
-.active-player-card__advanced-toggle:focus-visible,
 .player-control-btn:focus-visible {
   outline: 2px solid var(--color-accent-bright);
   outline-offset: 2px;

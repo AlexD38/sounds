@@ -1,4 +1,9 @@
 {
+  "bambooChime": {
+    "loop": true,
+    "loopFrames": 2010914,
+    "sampleRate": 44100
+  },
   "birdWoods": {
     "loop": true,
     "loopFrames": 7938000,
@@ -54,6 +59,11 @@
     "loop": true,
     "loopFrames": 6416550,
     "sampleRate": 44100
+  },
+  "koshiChime": {
+    "loop": true,
+    "loopFrames": 2856000,
+    "sampleRate": 48000
   },
   "lake": {
     "loop": true,

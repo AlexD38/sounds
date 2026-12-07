@@ -3,6 +3,7 @@ import { isWindCreator } from '../../utils/windCreator';
 
 export const PlayerTitle = ({ title, isPlaying }) => {
   let iconLabel = 'question';
+  let iconModifier = '';
   if (title === 'morning') {
     iconLabel = 'dove';
   } else if (title === 'birdWoods') {
@@ -45,6 +46,13 @@ export const PlayerTitle = ({ title, isPlaying }) => {
     iconLabel = 'bell';
   } else if (isWindCreator(title)) {
     iconLabel = 'wind';
+  } else if (title === 'bambooChime') {
+    // Barres de longueurs différentes, retournées : des tubes suspendus.
+    iconLabel = 'chart-simple';
+    iconModifier = ' fa-flip-vertical';
+  } else if (title === 'koshiChime') {
+    // Tons cristallins du carillon Koshi.
+    iconLabel = 'gem';
   } else if (title === 'cat') {
     iconLabel = 'cat';
   } else if (title === 'forest') {
@@ -63,7 +71,7 @@ export const PlayerTitle = ({ title, isPlaying }) => {
     );
   }
 
-  const iconClassName = `fa-solid fa-${iconLabel} player-card__icon${
+  const iconClassName = `fa-solid fa-${iconLabel}${iconModifier} player-card__icon${
     isPlaying ? ' player-card__icon--active' : ''
   }`;
 

@@ -37,11 +37,18 @@ function makeClamps(band) {
   };
 }
 
+function initialLowpass(sound, band) {
+  if (sound.kind === 'wind') return WIND_DEFAULT_FILTER;
+  // Carillons… : le timbre vit dans les aigus, filtre grand ouvert.
+  if (sound.bright) return band.max;
+  return 1800;
+}
+
 function initialParams(sound, band) {
   const clamp = makeClamps(band);
   return {
     volume: DEFAULT_VOLUME,
-    lowpass: clamp.lowpass(sound.kind === 'wind' ? WIND_DEFAULT_FILTER : 1800),
+    lowpass: clamp.lowpass(initialLowpass(sound, band)),
     highpass: clamp.highpass(DEFAULT_HIGHPASS),
     pan: 0,
     width: sound.stereo ? 1 : 0,

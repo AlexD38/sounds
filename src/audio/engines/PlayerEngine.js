@@ -87,7 +87,17 @@ class BaseEngine {
   }
 
   wetTarget() {
+    if (!this.hasReverb) return 0;
     return (this.params.volume ?? 1) * (this.params.reverb ?? 0);
+  }
+
+  /**
+   * Strip options. Every player carries a default `reverb` param, but only
+   * engines with `hasReverb` (music) may get a convolver send — otherwise
+   * samples and noises would pick up an unwanted reverb tail.
+   */
+  stripOptions() {
+    return this.hasReverb ? this.params : { ...this.params, reverb: null };
   }
 
   // --- lifecycle ----------------------------------------------------------
@@ -186,9 +196,11 @@ class BaseEngine {
   setVolume(value) {
     this.params.volume = value;
     const { strip, ctx } = this;
-    if (!strip || this.usesPerlin) return; // Perlin reads the volume live
-    setParamSmooth(strip.dry.gain, this.dryTarget(), ctx);
+    if (!strip) return;
+    // The reverb send is not breathed by Perlin: follow the volume here.
     if (strip.wet) setParamSmooth(strip.wet.gain, this.wetTarget(), ctx);
+    if (this.usesPerlin) return; // Perlin reads the dry level live
+    setParamSmooth(strip.dry.gain, this.dryTarget(), ctx);
   }
 
   setLowpass(value) {
@@ -262,7 +274,8 @@ class BaseEngine {
       const current = this.strip;
       if (!current) return;
       const now = ctx.currentTime;
-      const max = this.params.volume ?? 1;
+      // Dry share only: with a reverb send, the rest goes to the wet path.
+      const max = this.dryTarget();
       const min = max / 3;
       const mapped = (perlinNoise(t) + 1) / 2;
       current.dry.gain.setTargetAtTime(max === 0 ? 0 : min + mapped * (max - min), now, 0.05);
@@ -314,6 +327,10 @@ export class SampleEngine extends BaseEngine {
   constructor(title, options) {
     super(title, options);
     this.usesPerlin = true;
+    // Optional reverb send, for samples flagged `reverb` in the catalogue.
+    this.hasReverb = Boolean(options.reverb);
+    // Start somewhere inside the loop instead of always on its first bar.
+    this.randomStart = Boolean(options.randomStart);
     this.url = options.url ?? soundUrl(title);
     this.buffer = null;
     this.releaseTimer = null;
@@ -327,7 +344,7 @@ export class SampleEngine extends BaseEngine {
 
   async build() {
     const ctx = this.ctx;
-    const strip = buildStrip(ctx, this.params);
+    const strip = buildStrip(ctx, this.stripOptions());
     const source = ctx.createBufferSource();
     source.buffer = this.buffer;
     source.loop = true;
@@ -338,7 +355,11 @@ export class SampleEngine extends BaseEngine {
     }
     source.playbackRate.setValueAtTime(this.params.speed ?? 1, ctx.currentTime);
     source.connect(strip.input);
-    source.start(0, bounds?.loopStart ?? 0);
+    let offset = bounds?.loopStart ?? 0;
+    if (this.randomStart && bounds) {
+      offset += Math.random() * (bounds.loopEnd - bounds.loopStart);
+    }
+    source.start(0, offset);
     strip.sources.push(source);
     return strip;
   }
@@ -371,7 +392,7 @@ export class BowlEngine extends SampleEngine {
 
   async build() {
     const ctx = this.ctx;
-    const strip = buildStrip(ctx, this.params);
+    const strip = buildStrip(ctx, this.stripOptions());
     const scheduler = createStrikeScheduler({
       ctx,
       buffer: this.buffer,
@@ -411,7 +432,7 @@ export class NoiseEngine extends BaseEngine {
 
   async build() {
     const ctx = this.ctx;
-    const strip = buildStrip(ctx, this.params);
+    const strip = buildStrip(ctx, this.stripOptions());
     const noise = await createNoiseSource(ctx, this.color, { stereo: this.stereo });
     noise.node.connect(strip.input);
     noise.start();
@@ -564,7 +585,7 @@ export class MusicEngine extends BaseEngine {
 
   buildTrackStrip(buffer) {
     const ctx = this.ctx;
-    const strip = buildStrip(ctx, this.params);
+    const strip = buildStrip(ctx, this.stripOptions());
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.loop = false;
@@ -723,6 +744,10 @@ export function createEngine(sound, options) {
         perlin: sound.perlin,
       });
     default:
-      return new SampleEngine(sound.title, options);
+      return new SampleEngine(sound.title, {
+        ...options,
+        reverb: sound.reverb,
+        randomStart: sound.randomStart,
+      });
   }
 }
