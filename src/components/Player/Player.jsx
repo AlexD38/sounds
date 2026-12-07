@@ -16,11 +16,16 @@ import {
 } from '../../utils/windCreator';
 import { registerPlayerSituation } from '../../store/mixStore';
 import { notify } from '../../store/notifications';
+import { openControls, selectControls, useControls } from '../../store/controlsStore';
+import { SOUND_ORDER } from '../../utils/soundOrder';
 import { PlayerTitle } from '../PlayerTitle/PlayerTitle';
 import { BAND_FILTER_GAP, BAND_FILTER_MAX, BAND_FILTER_MIN } from './BandFilterSlider';
-import { PlayerCard } from './PlayerCard';
+import { MixerChannel } from './MixerChannel';
+import { PlayingTile } from './PlayingTile';
+import { SoundControls } from './SoundControls';
 import { Loader } from '../Loader/Loader';
 import './styles.css';
+import './controls.css';
 
 /** Hz range of the band filter, per player (default = full slider scale). */
 const BAND_RANGES = {
@@ -124,7 +129,13 @@ function Player({ sound }) {
   const [params, setParamsState] = useState(() => initialParams(sound, band));
   const [ui, setUi] = useState({ isLoading: false, stretchPreparing: false, stretchProgress: 0 });
   const [indicator, setIndicator] = useState({ text: '', visible: false });
-  const [portalTarget, setPortalTarget] = useState(null);
+  const [muted, setMuted] = useState(false);
+  const [targets, setTargets] = useState(null);
+
+  // Playing-sound controls (see src/store/controlsStore.js)
+  const layout = useControls(s => s.layout);
+  const sheetOpen = useControls(s => s.open);
+  const isSelected = useControls(s => s.selected === title);
 
   const paramsRef = useRef(params);
   const playingRef = useRef(false);
@@ -172,6 +183,7 @@ function Player({ sound }) {
       Object.assign(engine.params, paramsRef.current);
       playingRef.current = true;
       setIsPlaying(true);
+      setMuted(false);
       publish(true);
       try {
         await engine.play({ fadeIn });
@@ -194,6 +206,7 @@ function Player({ sound }) {
       engineRef.current?.stop({ fadeSeconds: fadeSeconds ?? undefined });
       playingRef.current = false;
       setIsPlaying(false);
+      setMuted(false);
       publish(false);
     },
     [publish]
@@ -223,6 +236,7 @@ function Player({ sound }) {
       setParams(next);
       if (playingRef.current) {
         engineRef.current?.transitionTo(next, FADE_IN_SECONDS);
+        setMuted(false);
         publish(true, next);
       } else {
         startPlayback({ fadeIn: pendingMix.fadeDuration ?? undefined });
@@ -244,7 +258,11 @@ function Player({ sound }) {
   }, [stopRequest?.version]);
 
   useEffect(() => {
-    setPortalTarget(document.getElementById('active-mix-portal'));
+    setTargets({
+      sheet: document.getElementById('active-mix-portal'),
+      strip: document.getElementById('now-playing-strip'),
+      channels: document.getElementById('mixer-channels'),
+    });
     return () => {
       clearTimeout(indicatorTimer.current);
       engineRef.current?.dispose();
@@ -265,6 +283,8 @@ function Player({ sound }) {
   const handlers = {
     onVolume: e => {
       const v = valueOf(e);
+      // Moving the fader of a muted sound unmutes it.
+      setMuted(false);
       update({ volume: v }, en => en.setVolume(v), `Volume ${Math.round((v / 2) * 100)}%`);
     },
     onLowpass: e => {
@@ -330,6 +350,22 @@ function Player({ sound }) {
     onCommit: () => publish(),
   };
 
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    getEngine().setVolume(next ? 0 : paramsRef.current.volume);
+  };
+
+  // Mute only exists on the mixer console: leaving it unmutes.
+  useEffect(() => {
+    if (layout === 'mixer' || !muted) return;
+    setMuted(false);
+    engineRef.current?.setVolume(paramsRef.current.volume);
+  }, [layout, muted]);
+
+  const order = SOUND_ORDER.get(title) ?? 0;
+  const controlProps = { sound, params, ui, handlers };
+
   return (
     <>
       <button
@@ -362,17 +398,39 @@ function Player({ sound }) {
         )}
       </button>
       {isPlaying &&
-        portalTarget &&
+        layout === 'focus' &&
+        targets?.strip &&
         createPortal(
-          <PlayerCard
-            sound={sound}
-            params={params}
-            band={band}
-            ui={ui}
-            indicator={indicator}
-            handlers={handlers}
+          <PlayingTile {...controlProps} order={order} onOpen={() => openControls(title)} />,
+          targets.strip
+        )}
+      {isPlaying &&
+        layout === 'mixer' &&
+        sheetOpen &&
+        targets?.channels &&
+        createPortal(
+          <MixerChannel
+            {...controlProps}
+            order={order}
+            muted={muted}
+            selected={isSelected}
+            onSelect={() => selectControls(title)}
+            onToggleMute={toggleMute}
           />,
-          portalTarget
+          targets.channels
+        )}
+      {isPlaying &&
+        sheetOpen &&
+        isSelected &&
+        targets?.sheet &&
+        createPortal(
+          <SoundControls
+            {...controlProps}
+            band={band}
+            indicator={indicator}
+            variant={layout}
+          />,
+          targets.sheet
         )}
     </>
   );

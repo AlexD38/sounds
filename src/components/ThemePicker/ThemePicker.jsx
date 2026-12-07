@@ -8,6 +8,7 @@ import {
   prefersReducedData,
 } from '../../utils/cacheManager';
 import { notify } from '../../store/notifications';
+import { setControlsLayout, useControls } from '../../store/controlsStore';
 import { Sheet } from '../Sheet/Sheet';
 import './styles.css';
 
@@ -70,6 +71,60 @@ function OfflineSection() {
   );
 }
 
+const CONTROLS_LAYOUT_OPTIONS = [
+  {
+    id: 'focus',
+    icon: 'hand-pointer',
+    label: 'Tiles & focus',
+    description:
+      'Drag a playing sound up or down to set its volume. Open one sound at a time for the rest.',
+  },
+  {
+    id: 'mixer',
+    icon: 'sliders',
+    label: 'Mixer',
+    description: 'Every volume side by side as faders, the selected sound’s settings underneath.',
+  },
+];
+
+/** Choice between the two layouts of the playing-sound controls. */
+function ControlsLayoutSection() {
+  const layout = useControls(s => s.layout);
+
+  return (
+    <section className="settings-section" aria-labelledby="controls-layout-title">
+      <h3 id="controls-layout-title" className="settings-section__title">
+        Player controls
+      </h3>
+      <div className="theme-grid">
+        {CONTROLS_LAYOUT_OPTIONS.map(option => {
+          const isActive = layout === option.id;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              className={`theme-card${isActive ? ' theme-card--active' : ''}`}
+              onClick={() => setControlsLayout(option.id)}
+              aria-pressed={isActive}
+            >
+              <span className="layout-card__icon" aria-hidden="true">
+                <i className={`fa-solid fa-${option.icon}`} />
+              </span>
+              <span className="theme-card__label">{option.label}</span>
+              <span className="theme-card__desc">{option.description}</span>
+              {isActive && (
+                <span className="theme-card__check" aria-hidden="true">
+                  <i className="fa-solid fa-check" />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export function ThemePicker() {
   const { theme, setTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
@@ -81,7 +136,7 @@ export function ThemePicker() {
         type="button"
         className="theme-picker-trigger"
         onClick={() => setIsOpen(true)}
-        aria-label="Settings: theme and offline library"
+        aria-label="Settings: theme, player controls and offline library"
         aria-expanded={isOpen}
         title="Settings"
       >
@@ -145,6 +200,7 @@ export function ThemePicker() {
             })}
           </div>
         </section>
+        <ControlsLayoutSection />
         <OfflineSection />
       </Sheet>
     </>

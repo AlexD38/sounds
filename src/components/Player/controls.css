@@ -1,0 +1,510 @@
+/*
+ * Playing-sound controls: the two layouts chosen in Settings.
+ *   Tiles & focus – Now playing strip + one-sound sheet (.sound-controls--focus)
+ *   Mixer         – console of vertical faders + detail (.sound-controls--mixer)
+ */
+
+/* ── Drag controls (tiles, faders) ── */
+.drag-control {
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+
+/* Let the page / row keep scrolling in the other direction. */
+.drag-control--vertical {
+  touch-action: pan-x;
+}
+
+.drag-control--horizontal {
+  touch-action: pan-y;
+}
+
+.drag-control:focus-visible {
+  outline: 2px solid var(--color-accent-bright);
+  outline-offset: 3px;
+}
+
+/* ── Now playing strip (Tiles & focus) ── */
+.now-playing-strip {
+  width: 100%;
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 0.25rem 1rem 0.5rem;
+}
+
+.now-playing-strip[hidden] {
+  display: none;
+}
+
+.now-playing-strip__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.now-playing-strip__title {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-accent-bright);
+}
+
+.now-playing-strip__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.3rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: var(--color-text-inverse);
+  background: var(--color-accent);
+  border-radius: var(--radius-full);
+}
+
+.now-playing-strip__hint {
+  margin-left: auto;
+  font-size: 0.7rem;
+  color: var(--color-text-muted);
+}
+
+.now-playing-strip__row {
+  display: flex;
+  justify-content: safe center;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 0.6rem 0 0.25rem;
+  scrollbar-width: none;
+}
+
+.now-playing-strip__row::-webkit-scrollbar {
+  display: none;
+}
+
+.playing-tile {
+  flex: 0 0 6.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.75rem 0.4rem 0.4rem;
+  border-radius: var(--radius-lg);
+  background: var(--color-accent-subtle);
+  border: 1px solid var(--color-accent-strong);
+}
+
+.playing-tile__drag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: var(--radius-md);
+  cursor: ns-resize;
+}
+
+.playing-tile__ring {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: var(--radius-full);
+  background: conic-gradient(
+    var(--color-accent-bright) calc(var(--ratio) * 360deg),
+    var(--color-border-strong) 0deg
+  );
+}
+
+.playing-tile__disc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.85rem;
+  height: 3.85rem;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-mid);
+}
+
+.playing-tile__disc .player-card__icon {
+  font-size: 1.35rem;
+}
+
+.playing-tile__name {
+  max-width: 100%;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--color-warm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.playing-tile__value {
+  font-size: 0.7rem;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.playing-tile__adjust {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.playing-tile__adjust:hover {
+  background: var(--color-accent-muted-bg);
+}
+
+/* ── One sound's controls (focus sheet, mixer detail) ── */
+.sound-controls {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 0.25rem 0.1rem 0.1rem;
+}
+
+.sound-controls--mixer {
+  margin-top: 0.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.sound-controls__indicator {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.sound-controls__header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.sound-controls__icon {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-full);
+  background: var(--color-accent-muted-bg);
+  border: 1px solid var(--color-accent);
+}
+
+.sound-controls__icon .player-card__icon {
+  font-size: 0.95rem;
+}
+
+.sound-controls__name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--color-warm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sound-controls__music {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sound-controls__music .active-player-card__stretch {
+  flex: 1;
+  width: auto;
+  height: 2.5rem;
+  margin: 0;
+  border-radius: var(--radius-md);
+}
+
+.sound-controls__remove {
+  min-height: 2.75rem;
+  border: 1px solid color-mix(in srgb, var(--color-warm) 35%, transparent);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-warm);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sound-controls__remove:hover {
+  background: color-mix(in srgb, var(--color-warm) 10%, transparent);
+}
+
+/* Big horizontal volume fader (focus sheet) */
+.volume-fader {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 3.75rem;
+  padding: 0 1rem;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-elevated);
+  overflow: hidden;
+  cursor: ew-resize;
+}
+
+.volume-fader__fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(var(--ratio) * 100%);
+  background: var(--color-accent);
+  pointer-events: none;
+}
+
+.volume-fader__label,
+.volume-fader__value {
+  position: relative;
+  font-size: 0.9rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.volume-fader__label {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--color-text-inverse);
+}
+
+.volume-fader__value {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.volume-fader.is-low .volume-fader__label {
+  color: var(--color-text);
+}
+
+.volume-fader.is-full .volume-fader__value {
+  color: var(--color-text-inverse);
+}
+
+/* Tabs: Tone · Space · Speed… */
+.control-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.control-tabs__bar {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: var(--radius-md);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.control-tabs__tab {
+  flex: 1;
+  min-height: 2.5rem;
+  border: none;
+  border-radius: calc(var(--radius-md) - 0.2rem);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.control-tabs__tab.is-active {
+  background: var(--color-accent-strong);
+  color: var(--color-text);
+}
+
+.control-tabs__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0 0.15rem;
+}
+
+/* Bigger touch targets than the old compact cards */
+.control-tabs__panel .active-player-card__row-text {
+  font-size: 0.78rem;
+}
+
+.control-tabs__panel .active-player-card__range,
+.control-tabs__panel .band-filter-slider {
+  height: 2.25rem;
+}
+
+.control-tabs__panel .active-player-card__range::-webkit-slider-thumb,
+.control-tabs__panel .band-filter-slider__thumb::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
+}
+
+.control-tabs__panel .active-player-card__range::-moz-range-thumb,
+.control-tabs__panel .band-filter-slider__thumb::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+}
+
+/* ── Mixer console ── */
+.mixer-channels {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: safe center;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding: 0.15rem 0.1rem 0.35rem;
+  scrollbar-width: none;
+}
+
+.mixer-channels[hidden] {
+  display: none;
+}
+
+.mixer-channels::-webkit-scrollbar {
+  display: none;
+}
+
+.mixer-channel {
+  flex: 0 0 4.1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.mixer-channel__select {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-elevated);
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.mixer-channel__select .player-card__icon {
+  font-size: 1rem;
+}
+
+.mixer-channel.is-selected .mixer-channel__select {
+  border-color: var(--color-accent-bright);
+  background: var(--color-accent-muted-bg);
+}
+
+.mixer-channel__name {
+  max-width: 100%;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mixer-channel.is-selected .mixer-channel__name {
+  color: var(--color-warm);
+}
+
+.mixer-fader {
+  width: 3rem;
+  height: clamp(8rem, 26vh, 12.5rem);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-elevated);
+  overflow: hidden;
+  cursor: ns-resize;
+}
+
+.mixer-fader__fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--ratio) * 100%);
+  background: var(--color-accent);
+  pointer-events: none;
+}
+
+.mixer-channel.is-muted .mixer-fader__fill {
+  background: color-mix(in srgb, var(--color-text) 14%, transparent);
+}
+
+.mixer-fader__value {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.5rem;
+  text-align: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--color-text-inverse);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.mixer-fader.is-low .mixer-fader__value {
+  color: var(--color-text);
+}
+
+.mixer-channel__mute {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.5rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.mixer-channel.is-muted .mixer-channel__mute {
+  background: color-mix(in srgb, var(--color-warm) 25%, transparent);
+  color: var(--color-warm);
+}
+
+.playing-tile__adjust:focus-visible,
+.sound-controls__remove:focus-visible,
+.control-tabs__tab:focus-visible,
+.mixer-channel__select:focus-visible,
+.mixer-channel__mute:focus-visible {
+  outline: 2px solid var(--color-accent-bright);
+  outline-offset: 2px;
+}

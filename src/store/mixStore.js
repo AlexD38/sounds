@@ -61,3 +61,14 @@ export function useHasPlaying() {
     Array.from(state.values()).some(p => p?.isPlaying)
   );
 }
+
+function countPlaying() {
+  let n = 0;
+  for (const p of state.values()) if (p?.isPlaying) n += 1;
+  return n;
+}
+
+/** Number of sounds playing (re-renders only when the count changes). */
+export function usePlayingCount() {
+  return useSyncExternalStore(subscribeMix, countPlaying);
+}

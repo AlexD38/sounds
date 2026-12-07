@@ -1,6 +1,13 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { Context } from '../../context/context';
 import { useMixSnapshot } from '../../store/mixStore';
+import {
+  closeControls,
+  openControls,
+  selectControls,
+  useControls,
+} from '../../store/controlsStore';
+import { bySoundOrder } from '../../utils/soundOrder';
 import { lockScroll } from '../../utils/scrollLock';
 import { getMoodPresetById } from '../../ref/mood.presets';
 import { formatPlayerLabel } from '../../utils/formatPlayerLabel';
@@ -26,6 +33,39 @@ const MIX_TYPE_ICONS = {
 
 const DOCK_HINT_KEY = 'dock-hint-shown';
 
+function CloseButton() {
+  return (
+    <button
+      type="button"
+      className="dock-sheet__close"
+      onClick={closeControls}
+      aria-label="Close sound controls"
+    >
+      <i className="fa-solid fa-xmark" aria-hidden="true" />
+    </button>
+  );
+}
+
+function ChipContent({ title }) {
+  return (
+    <>
+      <span className="active-mix-dock__chip-icon" aria-hidden="true">
+        <PlayerTitle title={title} isPlaying={true} />
+      </span>
+      <span className="active-mix-dock__chip-label">{formatPlayerLabel(title)}</span>
+    </>
+  );
+}
+
+function DockMeta({ count, icon }) {
+  return (
+    <span className="active-mix-dock__meta">
+      <span className="active-mix-dock__count">{count}</span>
+      <i className={`fa-solid fa-${icon} active-mix-dock__expand-icon`} aria-hidden="true" />
+    </span>
+  );
+}
+
 export function ActiveMixDock() {
   const {
     activeMix,
@@ -35,20 +75,39 @@ export function ActiveMixDock() {
     evolveSettings,
   } = useContext(Context);
   const snapshotMix = useMixSnapshot();
-  const [isExpanded, setIsExpanded] = useState(false);
+  const layout = useControls(s => s.layout);
+  const isOpen = useControls(s => s.open);
+  const selected = useControls(s => s.selected);
   const [showHint, setShowHint] = useState(false);
 
-  const playingEntries = useMemo(() => {
-    const entries = [];
+  // Titles of the playing sounds, in library order. Joined as a key so the
+  // list only changes when sounds start/stop, not on every slider move.
+  const playingKey = useMemo(() => {
+    const titles = [];
     for (const [title, player] of snapshotMix.entries()) {
-      if (player.isPlaying) {
-        entries.push({ title });
-      }
+      if (player.isPlaying) titles.push(title);
     }
-    return entries;
+    return titles.sort(bySoundOrder).join('|');
   }, [snapshotMix]);
+  const playingTitles = useMemo(
+    () => (playingKey ? playingKey.split('|') : []),
+    [playingKey]
+  );
 
-  const playingCount = playingEntries.length;
+  const playingCount = playingTitles.length;
+  const isExpanded = isOpen && playingCount > 0;
+  const isMixer = layout === 'mixer';
+  const selectedIndex = playingTitles.indexOf(selected);
+
+  // The selected sound must be playing: fall back to the first one.
+  useEffect(() => {
+    if (playingCount > 0 && selectedIndex === -1) selectControls(playingTitles[0]);
+  }, [playingCount, selectedIndex, playingTitles]);
+
+  const step = delta => {
+    const index = (Math.max(selectedIndex, 0) + delta + playingCount) % playingCount;
+    selectControls(playingTitles[index]);
+  };
 
   const moodPreset =
     activeMix?.type === 'mood' ? getMoodPresetById(activeMix.id) : null;
@@ -57,7 +116,7 @@ export function ActiveMixDock() {
 
   useEffect(() => {
     if (playingCount === 0) {
-      setIsExpanded(false);
+      closeControls();
       return;
     }
 
@@ -73,7 +132,7 @@ export function ActiveMixDock() {
     if (!isExpanded) return;
 
     const handleKeyDown = event => {
-      if (event.key === 'Escape') setIsExpanded(false);
+      if (event.key === 'Escape') closeControls();
     };
 
     const unlock = lockScroll();
@@ -114,42 +173,108 @@ export function ActiveMixDock() {
 
   return (
     <>
-      {isExpanded && playingCount > 0 && (
+      {isExpanded && (
         <div
           className="dock-sheet-overlay"
-          onClick={() => setIsExpanded(false)}
+          onClick={closeControls}
           role="presentation"
         />
       )}
 
       <div
-        className={`dock-portal-panel${isExpanded && playingCount > 0 ? ' dock-portal-panel--open' : ''}`}
+        className={`dock-portal-panel dock-portal-panel--${layout}${
+          isExpanded ? ' dock-portal-panel--open' : ''
+        }`}
         role="dialog"
         aria-modal={isExpanded}
         aria-labelledby="dock-sheet-title"
-        aria-hidden={!isExpanded || playingCount === 0}
+        aria-hidden={!isExpanded}
       >
-        {isExpanded && playingCount > 0 && (
+        {isExpanded && (
           <>
             <div className="dock-sheet__handle" aria-hidden="true" />
-            <div className="dock-sheet__header">
-              <div className="dock-sheet__heading">
-                <h2 id="dock-sheet-title" className="dock-sheet__title">
-                  Now playing
-                </h2>
-                <span className="dock-sheet__count">{playingCount}</span>
+            {isMixer ? (
+              <div className="dock-sheet__header">
+                <div className="dock-sheet__heading">
+                  <h2 id="dock-sheet-title" className="dock-sheet__title">
+                    Mixer
+                  </h2>
+                  <span className="dock-sheet__count">{playingCount}</span>
+                </div>
+                <CloseButton />
               </div>
-              <button
-                type="button"
-                className="dock-sheet__close"
-                onClick={() => setIsExpanded(false)}
-                aria-label="Close now playing controls"
-              >
-                <i className="fa-solid fa-xmark" aria-hidden="true" />
-              </button>
-            </div>
+            ) : (
+              <>
+                <div className="dock-sheet__header">
+                  <h2 id="dock-sheet-title" className="visually-hidden">
+                    Sound controls
+                  </h2>
+                  <div className="focus-chips" role="group" aria-label="Playing sounds">
+                    {playingTitles.map(title => (
+                      <button
+                        key={title}
+                        type="button"
+                        className={`focus-chip${title === selected ? ' is-selected' : ''}`}
+                        onClick={() => selectControls(title)}
+                        aria-pressed={title === selected}
+                      >
+                        <span className="focus-chip__icon" aria-hidden="true">
+                          <PlayerTitle title={title} isPlaying={true} />
+                        </span>
+                        {formatPlayerLabel(title)}
+                      </button>
+                    ))}
+                  </div>
+                  <CloseButton />
+                </div>
+                {selectedIndex !== -1 && (
+                  <div className="focus-nav">
+                    {playingCount > 1 && (
+                      <button
+                        type="button"
+                        className="focus-nav__step"
+                        onClick={() => step(-1)}
+                        aria-label="Previous sound"
+                      >
+                        <i className="fa-solid fa-chevron-left" aria-hidden="true" />
+                      </button>
+                    )}
+                    <div className="focus-nav__current">
+                      <span className="focus-nav__icon" aria-hidden="true">
+                        <PlayerTitle title={selected} isPlaying={true} />
+                      </span>
+                      <span className="focus-nav__text">
+                        <span className="focus-nav__name">{formatPlayerLabel(selected)}</span>
+                        {playingCount > 1 && (
+                          <span className="focus-nav__position">
+                            {selectedIndex + 1} / {playingCount}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    {playingCount > 1 && (
+                      <button
+                        type="button"
+                        className="focus-nav__step"
+                        onClick={() => step(1)}
+                        aria-label="Next sound"
+                      >
+                        <i className="fa-solid fa-chevron-right" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
           </>
         )}
+        <div
+          id="mixer-channels"
+          className="mixer-channels"
+          role="group"
+          aria-label="Volumes"
+          hidden={!isExpanded || !isMixer}
+        />
         <div id="active-mix-portal" className="active-mix-dock__cards" />
       </div>
 
@@ -182,35 +307,51 @@ export function ActiveMixDock() {
         aria-hidden={playingCount === 0}
       >
         <div className="active-mix-dock__compact">
-          <button
-            type="button"
-            className="active-mix-dock__expand"
-            onClick={() => setIsExpanded(true)}
-            aria-expanded={isExpanded}
-            aria-controls="active-mix-portal"
-            aria-label={`Now playing, ${playingCount} sound${playingCount === 1 ? '' : 's'}. Tap to expand controls.`}
-          >
-            <span className="active-mix-dock__chips">
-              {playingEntries.map(entry => (
-                <span key={entry.title} className="active-mix-dock__chip">
-                  <span className="active-mix-dock__chip-icon" aria-hidden="true">
-                    <PlayerTitle title={entry.title} isPlaying={true} />
+          {isMixer ? (
+            <button
+              type="button"
+              className="active-mix-dock__expand"
+              onClick={() => openControls()}
+              aria-expanded={isExpanded}
+              aria-controls="active-mix-portal"
+              aria-label={`Open the mixer, ${playingCount} sound${playingCount === 1 ? '' : 's'} playing.`}
+            >
+              <span className="active-mix-dock__chips">
+                {playingTitles.map(title => (
+                  <span key={title} className="active-mix-dock__chip">
+                    <ChipContent title={title} />
                   </span>
-                  <span className="active-mix-dock__chip-label">
-                    {formatPlayerLabel(entry.title)}
-                  </span>
-                </span>
-              ))}
-            </span>
-
-            <span className="active-mix-dock__meta">
-              <span className="active-mix-dock__count">{playingCount}</span>
-              <i
-                className="fa-solid fa-chevron-up active-mix-dock__expand-icon"
-                aria-hidden="true"
-              />
-            </span>
-          </button>
+                ))}
+              </span>
+              <DockMeta count={playingCount} icon="sliders" />
+            </button>
+          ) : (
+            <div className="active-mix-dock__expand active-mix-dock__expand--split">
+              <span className="active-mix-dock__chips">
+                {playingTitles.map(title => (
+                  <button
+                    key={title}
+                    type="button"
+                    className="active-mix-dock__chip active-mix-dock__chip--button"
+                    onClick={() => openControls(title)}
+                    aria-label={`Adjust ${formatPlayerLabel(title)}`}
+                  >
+                    <ChipContent title={title} />
+                  </button>
+                ))}
+              </span>
+              <button
+                type="button"
+                className="active-mix-dock__meta-button"
+                onClick={() => openControls()}
+                aria-expanded={isExpanded}
+                aria-controls="active-mix-portal"
+                aria-label={`Now playing, ${playingCount} sound${playingCount === 1 ? '' : 's'}. Open controls.`}
+              >
+                <DockMeta count={playingCount} icon="chevron-up" />
+              </button>
+            </div>
+          )}
         </div>
       </aside>
     </>

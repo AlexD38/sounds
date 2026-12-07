@@ -3,6 +3,7 @@ import './App.css';
 import Player from './components/Player/Player';
 import { Notification } from './components/notification/notification';
 import { ActiveMixDock } from './components/ActiveMixDock/ActiveMixDock';
+import { NowPlayingStrip } from './components/NowPlayingStrip/NowPlayingStrip';
 import { ThemePicker } from './components/ThemePicker/ThemePicker';
 import { BottomBar } from './components/BottomBar/BottomBar';
 import { SharedMixPrompt } from './components/SharedMixPrompt/SharedMixPrompt';
@@ -96,6 +97,8 @@ function App() {
       </header>
 
       <ResumeBanner />
+
+      <NowPlayingStrip />
 
       <main className="sound-grid" aria-label="Sound library">
         {config.map(sound => (
