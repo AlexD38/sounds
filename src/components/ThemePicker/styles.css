@@ -291,3 +291,16 @@
   outline: 2px solid var(--color-accent-bright);
   outline-offset: 2px;
 }
+
+/* Player controls layout cards (reuse .theme-card) */
+.layout-card__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-full);
+  background: var(--color-accent-muted-bg);
+  color: var(--color-accent-bright);
+  font-size: 0.85rem;
+}
