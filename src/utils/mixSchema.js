@@ -25,6 +25,8 @@ export const WIND_LAYER_LIMITS = Object.freeze({
   lowpass: [20, 16000],
 });
 
+export const WIND_INTENSITY_LIMITS = Object.freeze([0, 1]);
+
 export const MAX_PLAYERS_PER_MIX = 12;
 export const MAX_MIX_TITLE_LENGTH = 80;
 export const MAX_SHARE_PAYLOAD_LENGTH = 8000;
@@ -72,7 +74,13 @@ export function sanitizeWindParams(raw) {
     }
     out.push(entry);
   }
-  return out.length > 0 ? { layers: out } : undefined;
+  if (out.length === 0) return undefined;
+  const result = { layers: out };
+  for (const key of ['intensityMin', 'intensityMax']) {
+    const value = clampNumber(raw?.[key], WIND_INTENSITY_LIMITS);
+    if (value !== undefined) result[key] = value;
+  }
+  return result;
 }
 
 /** Returns a clean player entry, or null if the player is unknown/invalid. */

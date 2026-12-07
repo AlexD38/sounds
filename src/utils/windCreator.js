@@ -10,8 +10,8 @@ export const WIND_DEFAULT_FILTER = 900;
 export const WIND_FILTER_MAX = 5000;
 export const WIND_MIN_GAIN = 0.0;
 
-/** Nombre max de pistes que l'utilisateur peut empiler. */
-export const MAX_WIND_LAYERS = 3;
+/** Une seule piste de vent. */
+export const MAX_WIND_LAYERS = 1;
 
 // ---------------------------------------------------------------------------
 // Une piste = bruit → HP → LP → gain (Perlin à sa speed)
@@ -26,7 +26,7 @@ export const DEFAULT_LAYER_SETTINGS = {
   lowpass: 8000,
 };
 
-/** Curseurs propres à chaque piste (HP/LP → BandFilterSlider). */
+/** Curseurs de la piste (HP/LP → BandFilterSlider ; le volume = celui de la carte). */
 export const WIND_LAYER_SLIDERS = [
   {
     key: 'speed',
@@ -35,14 +35,6 @@ export const WIND_LAYER_SLIDERS = [
     min: 0.0005,
     max: 0.08,
     step: 0.0005,
-  },
-  {
-    key: 'volume',
-    label: 'Volume',
-    icon: 'volume-high',
-    min: 0,
-    max: 1,
-    step: 0.01,
   },
 ];
 
@@ -66,10 +58,22 @@ export function createWindLayer(overrides = {}) {
 }
 
 /**
+ * Plage d'intensité (0 = silence, 1 = tempête) : au gré des rafales, le vent
+ * varie entre `intensityMin` et `intensityMax`. 50–90 % = le vent d'origine.
+ */
+export const DEFAULT_WIND_INTENSITY_MIN = 0.5;
+export const DEFAULT_WIND_INTENSITY_MAX = 0.9;
+
+/** Curseur double de la plage d'intensité. */
+export const WIND_INTENSITY_RANGE = { min: 0, max: 1, step: 0.01, gap: 0.05 };
+
+/**
  * Paramètres live (state React + lecture à chaque tick audio).
- * Par défaut : une seule piste (flutter).
+ * Une seule piste (flutter).
  */
 export const DEFAULT_WIND_PARAMS = {
+  intensityMin: DEFAULT_WIND_INTENSITY_MIN,
+  intensityMax: DEFAULT_WIND_INTENSITY_MAX,
   layers: [
     createWindLayer({
       volume: 0.7,
@@ -79,9 +83,6 @@ export const DEFAULT_WIND_PARAMS = {
     }),
   ],
 };
-
-/** Plus de curseurs globaux — tout est fixé en dur. */
-export const WIND_GLOBAL_SLIDERS = [];
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -100,7 +101,21 @@ function normalizeLayer(layer) {
   if (!base.id) {
     base.id = `layer-${layerIdCounter++}`;
   }
+  // Piste unique : plus d'interrupteur, elle est toujours active.
+  base.enabled = true;
   return base;
+}
+
+function readIntensity(value, fallback) {
+  const n = Number(value);
+  return value != null && Number.isFinite(n) ? clamp(n, 0, 1) : fallback;
+}
+
+/** Plage [min, max] valide (min ≤ max) à partir de params bruts. */
+export function windIntensityRange(params) {
+  const min = readIntensity(params?.intensityMin, DEFAULT_WIND_INTENSITY_MIN);
+  const max = readIntensity(params?.intensityMax, DEFAULT_WIND_INTENSITY_MAX);
+  return min <= max ? [min, max] : [max, min];
 }
 
 /** Fusionne les params UI avec les défauts. */
@@ -115,9 +130,13 @@ export function mergeWindParams(partial) {
     layers = base.layers.map(layer => normalizeLayer({ ...layer }));
   }
 
+  const [intensityMin, intensityMax] = windIntensityRange(incoming);
+
   return {
     ...base,
     ...incoming,
+    intensityMin,
+    intensityMax,
     layers,
   };
 }
@@ -126,6 +145,8 @@ export function mergeWindParams(partial) {
 export function serializeWindParams(params) {
   const merged = mergeWindParams(params);
   return {
+    intensityMin: merged.intensityMin,
+    intensityMax: merged.intensityMax,
     layers: merged.layers.map(layer => ({
       id: layer.id,
       enabled: Boolean(layer.enabled),
@@ -134,37 +155,6 @@ export function serializeWindParams(params) {
       highpass: Number(layer.highpass),
       lowpass: Number(layer.lowpass),
     })),
-  };
-}
-
-/** Ajoute une piste (max MAX_WIND_LAYERS). */
-export function addWindLayer(params) {
-  const current = mergeWindParams(params);
-  if (current.layers.length >= MAX_WIND_LAYERS) return current;
-
-  return {
-    ...current,
-    layers: [
-      ...current.layers,
-      createWindLayer({
-        // Légère variation pour que la nouvelle piste se distingue
-        highpass: 400 + current.layers.length * 200,
-        lowpass: 6000 + current.layers.length * 1000,
-        speed: 0.04 + current.layers.length * 0.01,
-        volume: 0.55,
-      }),
-    ],
-  };
-}
-
-/** Supprime une piste par id (il en reste au moins une). */
-export function removeWindLayer(params, layerId) {
-  const current = mergeWindParams(params);
-  if (current.layers.length <= 1) return current;
-
-  return {
-    ...current,
-    layers: current.layers.filter(layer => layer.id !== layerId),
   };
 }
 
@@ -378,7 +368,7 @@ const STEP = 0.08;
 const LOOKAHEAD = 1.5;
 /** Fréquence de remplissage de l'horizon (ms). */
 const REFILL_EVERY_MS = 250;
-/** Le vent ne retombe jamais au silence complet. */
+/** Plancher de gain du modèle d'origine (atteint à 50 % d'intensité). */
 const GAIN_FLOOR = 0.12;
 /** Courbe d'intensité (>1 = rafales plus marquées). */
 const INTENSITY_CURVE = 2.2;
@@ -450,16 +440,45 @@ function cloneWindState(state) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Plage d'intensité. Le modèle (enveloppe 0 → 1) reproduit un vent qui souffle
+// entre REF_LOW et REF_HIGH. L'enveloppe est projetée dans la plage choisie
+// puis ramenée dans les unités du modèle : sous 0 le vent s'éteint (plus
+// sourd, jusqu'au silence), au-dessus de 1 il passe en tempête.
+// ---------------------------------------------------------------------------
+
+const REF_LOW = DEFAULT_WIND_INTENSITY_MIN;
+const REF_HIGH = DEFAULT_WIND_INTENSITY_MAX;
+/** Enveloppe du modèle à 100 % d'intensité (tempête). */
+const STORM_ENV = (1 - REF_LOW) / (REF_HIGH - REF_LOW);
+/** Fermeture max des filtres quand le vent s'éteint. */
+const CALM_FILTER_ENV = -0.5;
+/** Pente du fondu vers le silence sous REF_LOW. */
+const QUIET_CURVE = 1.2;
+
+/** Enveloppe [0, 1] → enveloppe du modèle + atténuation vers le silence. */
+function toModelEnv(env, [min, max]) {
+  const strength = min + (max - min) * env;
+  return {
+    env: (strength - REF_LOW) / (REF_HIGH - REF_LOW),
+    quiet:
+      strength >= REF_LOW
+        ? 1
+        : Math.pow(Math.max(0, strength) / REF_LOW, QUIET_CURVE),
+  };
+}
+
 /**
  * Avance la simulation d'un pas et renvoie les valeurs cibles des nœuds.
- * Mute `state`.
+ * `range` = [intensité min, intensité max]. Mute `state`.
  */
-function stepWind(state, layers) {
+function stepWind(state, layers, range) {
   const swell = fbm01(state.globalTime * SWELL_RATIO);
   const gust = contrast(fbm01(state.globalTime));
   state.globalEnv = follow(state.globalEnv, 0.4 * swell + 0.6 * gust);
   state.globalTime += GLOBAL_RATE;
-  const g = state.globalEnv;
+  const globalWind = toModelEnv(state.globalEnv, range);
+  const g = clamp(globalWind.env, 0, STORM_ENV);
 
   const out = { layers: [], whistleFreq: 0, whistleGain: 0, rumbleGain: 0 };
   let activeVolume = 0;
@@ -483,21 +502,25 @@ function stepWind(state, layers) {
     const tauScale = clamp(DEFAULT_LAYER_SETTINGS.speed / speed, 0.4, 2.5);
     ls.env = follow(ls.env, GLOBAL_SHARE * g + (1 - GLOBAL_SHARE) * own, tauScale);
     // Re-étirer : le mélange global/propre tasse la dynamique vers le milieu.
-    const env = contrast(ls.env, 1.5);
+    const wind = toModelEnv(contrast(ls.env, 1.5), range);
+    const env = clamp(wind.env, CALM_FILTER_ENV, STORM_ENV);
+    const push = Math.max(0, env);
 
-    const intensity = GAIN_FLOOR + (1 - GAIN_FLOOR) * Math.pow(env, INTENSITY_CURVE);
-    // La bande réglée par l'utilisateur est l'ouverture maximale (rafale) :
-    // au calme le passe-bas se referme vers le grave (en log).
+    const intensity =
+      wind.quiet * (GAIN_FLOOR + (1 - GAIN_FLOOR) * Math.pow(push, INTENSITY_CURVE));
+    // La bande réglée par l'utilisateur est l'ouverture d'une rafale forte :
+    // au calme le passe-bas se referme vers le grave (en log), en tempête
+    // il s'ouvre au-delà.
     const lowpass = hpHz * Math.pow(lpHz / hpHz, 0.5 + 0.5 * env);
     const highpass = hpHz * (0.85 + 0.25 * env);
     ls.panTime += PAN_RATE * (1 + i * 0.37);
-    const pan = gradientNoise(ls.panTime) * PAN_DEPTH * (0.35 + 0.65 * env);
+    const pan = gradientNoise(ls.panTime) * PAN_DEPTH * (0.35 + 0.65 * push);
 
     out.layers.push({
       active: true,
       gain: Math.max(0, layer.volume * intensity),
       highpass,
-      lowpass: Math.max(lowpass, highpass + 50),
+      lowpass: Math.min(18000, Math.max(lowpass, highpass + 50)),
       pan: clamp(pan, -1, 1),
     });
     activeVolume += layer.volume;
@@ -507,8 +530,9 @@ function stepWind(state, layers) {
   const level = Math.min(1, activeVolume);
   state.whistleTime += 0.03;
   out.whistleFreq = 420 + 900 * g + 60 * gradientNoise(state.whistleTime);
-  out.whistleGain = WHISTLE_LEVEL * level * Math.pow(clamp((g - 0.55) / 0.45, 0, 1), 2);
-  out.rumbleGain = RUMBLE_LEVEL * level * (0.3 + 0.7 * g);
+  out.whistleGain =
+    WHISTLE_LEVEL * level * Math.pow(clamp((g - 0.55) / 0.45, 0, 1), 2);
+  out.rumbleGain = RUMBLE_LEVEL * level * globalWind.quiet * (0.3 + 0.7 * g);
 
   return out;
 }
@@ -578,6 +602,7 @@ export function startWindModulation({
   masterGain.gain.linearRampToValueAtTime(maxGain, startTime + fadeSec);
 
   const readParams = () => mergeWindParams(getParams?.());
+  const step = (st, p) => stepWind(st, p.layers, windIntensityRange(p));
   const params = windParams(layerNodes);
 
   let state = createWindState();
@@ -587,7 +612,7 @@ export function startWindModulation({
   let horizon = startTime;
 
   // Point de départ, sans rampe depuis 0.
-  const first = stepWind(state, readParams().layers);
+  const first = step(state, readParams());
   for (const param of params) holdParam(param, startTime);
   rampAll(layerNodes, first, startTime + 0.01);
   horizon = startTime + 0.01;
@@ -600,10 +625,10 @@ export function startWindModulation({
       for (const param of params) holdParam(param, now);
       horizon = now;
     }
-    const layers = readParams().layers;
+    const current = readParams();
     while (horizon < now + LOOKAHEAD) {
       const snapshot = cloneWindState(state);
-      const values = stepWind(state, layers);
+      const values = step(state, current);
       horizon += STEP;
       rampAll(layerNodes, values, horizon);
       scheduled.push({ time: horizon, state: snapshot });

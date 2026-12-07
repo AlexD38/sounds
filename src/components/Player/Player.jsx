@@ -87,20 +87,19 @@ function paramsFromEntry(entry, current, band) {
 
 function windIndicator(next, key) {
   if (!key) return null;
-  if (key === 'addLayer') return `Track ${next.layers.length} added`;
-  if (key === 'removeLayer') return 'Track removed';
+  if (key === 'intensityMin' || key === 'intensityMax') {
+    const pct = v => Math.round(v * 100);
+    return `Intensity ${pct(next.intensityMin)}–${pct(next.intensityMax)}%`;
+  }
   if (!key.includes('.')) return null;
-  const [layerId, paramKey] = key.split('.');
-  const index = next.layers.findIndex(l => l.id === layerId);
-  const layer = next.layers[index];
+  const paramKey = key.split('.')[1];
+  const layer = next.layers[0];
   if (!layer) return null;
-  const label = `Track ${index + 1}`;
-  if (paramKey === 'enabled') return `${label}: ${layer.enabled ? 'on' : 'off'}`;
   if (paramKey === 'highpass' || paramKey === 'lowpass') {
-    return `${label}: ${Math.round(layer.highpass)}–${Math.round(layer.lowpass)} Hz`;
+    return `Filter: ${Math.round(layer.highpass)}–${Math.round(layer.lowpass)} Hz`;
   }
   const slider = WIND_LAYER_SLIDERS.find(s => s.key === paramKey);
-  return slider ? `${label} ${slider.label}: ${layer[paramKey]}` : null;
+  return slider ? `Wind ${slider.label}: ${layer[paramKey]}` : null;
 }
 
 const valueOf = e => parseFloat(e?.currentTarget?.value ?? e);

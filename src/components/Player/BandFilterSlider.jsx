@@ -21,6 +21,8 @@ export function BandFilterSlider({
   step = BAND_FILTER_STEP,
   gap = BAND_FILTER_GAP,
   disabled = false,
+  lowLabel = 'High-pass filter',
+  highLabel = 'Low-pass filter',
 }) {
   const lowSafe = clamp(low, min, max - gap);
   const highSafe = clamp(high, lowSafe + gap, max);
@@ -55,7 +57,7 @@ export function BandFilterSlider({
         value={lowSafe}
         disabled={disabled}
         onChange={handleLow}
-        aria-label="High-pass filter"
+        aria-label={lowLabel}
       />
       <input
         className="band-filter-slider__thumb band-filter-slider__thumb--high"
@@ -66,7 +68,7 @@ export function BandFilterSlider({
         value={highSafe}
         disabled={disabled}
         onChange={handleHigh}
-        aria-label="Low-pass filter"
+        aria-label={highLabel}
       />
     </div>
   );

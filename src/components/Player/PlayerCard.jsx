@@ -196,7 +196,7 @@ export function PlayerCard({
                 className={`fa-solid fa-chevron-${advanced ? 'up' : 'down'}`}
                 aria-hidden="true"
               />
-              {advanced ? 'Fewer controls' : isWind ? 'Wind layers & more' : 'Advanced'}
+              {advanced ? 'Fewer controls' : isWind ? 'Wind settings' : 'Advanced'}
             </button>
 
             {advanced && (
@@ -222,7 +222,7 @@ export function PlayerCard({
                     />
                   </div>
                 )}
-                {!isBowl && (
+                {!isBowl && !isWind && (
                   <SliderRow
                     icon="left-right"
                     label="Pan"

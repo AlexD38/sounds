@@ -438,7 +438,9 @@ export class WindEngine extends BaseEngine {
       noise.node,
       this.params.wind.layers
     );
-    const spatial = buildPanOnlyChain(ctx, masterGain, this.params.pan ?? 0);
+    // Pas de réglage de pan pour le vent : toujours centré (l'espace vient
+    // des panners internes qui bougent avec les rafales).
+    const spatial = buildPanOnlyChain(ctx, masterGain, 0);
     const modulation = { current: null };
     noise.start();
     return {
@@ -485,7 +487,6 @@ export class WindEngine extends BaseEngine {
     Object.assign(this.params, rest);
     if (!this.strip) return;
     rampParam(this.strip.dry.gain, this.params.volume ?? 1, this.ctx, seconds);
-    this.strip.spatial?.setPan?.(this.params.pan ?? 0);
   }
 }
 
