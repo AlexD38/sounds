@@ -28,7 +28,7 @@ function shortcut({ name, short_name = name, description, play, icon }) {
     short_name,
     description,
     url: `/?play=${play}`,
-    // One opaque `any` PNG: what Android launchers render most reliably.
+    // One opaque PNG, glyph in the maskable safe zone: survives any launcher mask.
     icons: [{ src: `shortcuts/${icon}.png`, sizes: '192x192', type: 'image/png' }],
   };
 }

@@ -6,9 +6,8 @@
  * For each shortcut it writes public/shortcuts/<name>.png: one opaque, full
  * bleed square with the glyph in the maskable safe zone, so it survives any
  * launcher mask. Android only accepts raster icons for shortcuts, hence PNG.
- * A single fully opaque `any` icon is what launchers render most reliably
- * (transparent corners and extra maskable variants showed grey squares on a
- * Samsung One UI launcher).
+ * Shortcut icons need the app installed from Chrome: installed from Samsung
+ * Internet, the shortcuts showed grey squares instead of their icons.
  *
  * Usage:  node scripts/build-shortcut-icons.mjs
  * Requires Playwright with Chromium (npm i -D playwright && npx playwright install chromium).
