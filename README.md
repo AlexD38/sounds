@@ -4,7 +4,7 @@ Minimal web app to mix nature, city, and music textures into a personal soundsca
 
 ## Live demo
 
-[sounds-iota.vercel.app](https://sounds-iota.vercel.app/)
+[sounds-mu.vercel.app](https://sounds-mu.vercel.app/)
 
 ## Features
 
