@@ -18,6 +18,8 @@ Minimal web app to mix nature, city, and music textures into a personal soundsca
 - **Music** — Freesound when `VITE_API_KEY` is set, otherwise local piano library
 - **Paulstretch** — optional texture stretch on the Music player
 - **PWA** — installable; local MP3s cached for offline replay
+- **Home-screen shortcuts** — long-press the installed app icon: Resume last mix, Focus, Sleep, Forest (`/?play=<mood id|last>`)
+- **Screen-off playback (Android)** — an inaudible media track keeps the mix playing with the screen locked, with lock-screen controls; phone calls pause and resume it
 - **Themes** — calming palettes
 
 ## Stack

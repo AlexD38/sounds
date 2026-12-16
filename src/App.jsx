@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import './App.css';
 import Player from './components/Player/Player';
 import { Notification } from './components/notification/notification';
@@ -6,12 +6,13 @@ import { ActiveMixDock } from './components/ActiveMixDock/ActiveMixDock';
 import { NowPlayingStrip } from './components/NowPlayingStrip/NowPlayingStrip';
 import { ThemePicker } from './components/ThemePicker/ThemePicker';
 import { BottomBar } from './components/BottomBar/BottomBar';
-import { SharedMixPrompt } from './components/SharedMixPrompt/SharedMixPrompt';
+import { LaunchPrompt, SharedMixPrompt } from './components/SharedMixPrompt/SharedMixPrompt';
 import { ResumeBanner } from './components/ResumeBanner/ResumeBanner';
 import { ZenButton, ZenMode } from './components/ZenMode/ZenMode';
 import { useAutoZen } from './components/ZenMode/useAutoZen';
 import { Timer } from './components/timer/Timer';
 import { config } from './ref/random.config';
+import { Context } from './context/context';
 
 function useInstallPrompt() {
   const [event, setEvent] = useState(null);
@@ -54,7 +55,14 @@ function App() {
   const [zen, setZen] = useState(false);
   const enterZen = useCallback(() => setZen(true), []);
   const exitZen = useCallback(() => setZen(false), []);
-  useAutoZen(!zen, enterZen);
+  // Paused (lock screen, phone call…) or blocked: show the "tap to resume"
+  // banner instead of Zen, which would hide it.
+  const { isPaused, needsGesture } = useContext(Context);
+  const silenced = isPaused || needsGesture;
+  useAutoZen(!zen && !silenced, enterZen);
+  useEffect(() => {
+    if (silenced) setZen(false);
+  }, [silenced]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('is-zen', zen);
@@ -109,6 +117,7 @@ function App() {
       <ActiveMixDock />
       <BottomBar installPromptEvent={installPromptEvent} onInstallClick={install} />
       <SharedMixPrompt />
+      <LaunchPrompt />
       <Notification />
       {zen && <ZenMode onExit={exitZen} />}
     </div>

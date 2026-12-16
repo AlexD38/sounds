@@ -26,8 +26,15 @@ import {
   resumeSharedAudioContext,
   scheduleSleepFade,
   subscribeMasterBus,
+  tryStartWithoutGesture,
 } from '../utils/masterBus';
 import { clearShareParamFromUrl, readSharedMixFromLocation } from '../utils/mixShare';
+import {
+  LAUNCH_LAST,
+  clearLaunchParamFromUrl,
+  readLaunchFromLocation,
+  resolveLaunch,
+} from '../utils/launchShortcut';
 import {
   EVOLVE_FADE_SEC,
   computeEvolvedMix,
@@ -47,6 +54,7 @@ import { getMixSnapshot, getPlayingEntries } from '../store/mixStore';
 import { notify } from '../store/notifications';
 import { useMediaSession } from '../audio/mediaSession';
 import { useSleepTimer } from './useSleepTimer';
+import { useRememberLastMix } from './useRememberLastMix';
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const Context = createContext(null);
@@ -360,6 +368,56 @@ export function ContextProvider({ children }) {
     setScenesSheetOpen(true);
   }, []);
 
+  // --- home-screen shortcuts (?play=, see src/utils/launchShortcut.js) -------------
+  useRememberLastMix(activeMix);
+
+  // Read once (pure); the param is removed from the URL by the effect below.
+  const [launchId] = useState(readLaunchFromLocation);
+  /** Shown when the browser needs a tap before audio can start. */
+  const [pendingLaunch, setPendingLaunch] = useState(null);
+
+  const playLaunch = useCallback(
+    launch => {
+      loadMix({ mix: launch.mix, activeMix: launch.activeMix });
+      notify(`Now playing "${launch.activeMix.label}"`, { kind: 'music' });
+    },
+    [loadMix]
+  );
+
+  useEffect(() => {
+    clearLaunchParamFromUrl();
+    if (!launchId) return undefined;
+    const launch = resolveLaunch(launchId);
+    if (!launch) {
+      const message =
+        launchId === LAUNCH_LAST
+          ? 'Nothing to resume yet — pick a mood to start'
+          : 'This shortcut’s mood no longer exists — pick another one';
+      notify(message, { duration: 4000 });
+      openScenesSheet('moods');
+      return undefined;
+    }
+    let cancelled = false;
+    tryStartWithoutGesture().then(started => {
+      if (cancelled) return;
+      if (started) playLaunch(launch);
+      else setPendingLaunch(launch);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [launchId, openScenesSheet, playLaunch]);
+
+  const acceptLaunch = useCallback(async () => {
+    const launch = pendingLaunch;
+    if (!launch) return;
+    setPendingLaunch(null);
+    await resumeSharedAudioContext();
+    playLaunch(launch);
+  }, [pendingLaunch, playLaunch]);
+
+  const dismissLaunch = useCallback(() => setPendingLaunch(null), []);
+
   // --- lock screen / headset controls --------------------------------------------------
   useMediaSession({
     title: activeMix?.label,
@@ -406,6 +464,9 @@ export function ContextProvider({ children }) {
       pendingSharedMix,
       acceptSharedMix,
       dismissSharedMix,
+      pendingLaunch,
+      acceptLaunch,
+      dismissLaunch,
       scenesSheetOpen,
       setScenesSheetOpen,
       scenesSheetTab,
@@ -440,6 +501,9 @@ export function ContextProvider({ children }) {
       pendingSharedMix,
       acceptSharedMix,
       dismissSharedMix,
+      pendingLaunch,
+      acceptLaunch,
+      dismissLaunch,
       scenesSheetOpen,
       scenesSheetTab,
       openScenesSheet,

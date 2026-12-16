@@ -21,6 +21,25 @@ function freesoundDevProxy(token) {
   };
 }
 
+/** A manifest shortcut opening `/?play=<play>` (see src/utils/launchShortcut.js). */
+function shortcut({ name, short_name = name, description, play, icon }) {
+  return {
+    name,
+    short_name,
+    description,
+    url: `/?play=${play}`,
+    icons: [
+      { src: `shortcuts/${icon}.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+      {
+        src: `shortcuts/${icon}-maskable.png`,
+        sizes: '192x192',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
+    ],
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -105,6 +124,35 @@ export default defineConfig(({ mode }) => {
               type: 'image/png',
               purpose: 'maskable',
             },
+          ],
+          // Long-press the installed app icon. Handled in src/utils/launchShortcut.js;
+          // icons from scripts/build-shortcut-icons.mjs. Android shows at most 4.
+          shortcuts: [
+            shortcut({
+              name: 'Resume last mix',
+              short_name: 'Resume',
+              description: 'Play the last mix again',
+              play: 'last',
+              icon: 'resume',
+            }),
+            shortcut({
+              name: 'Focus',
+              description: 'Rain and soft white noise for deep concentration',
+              play: 'focus',
+              icon: 'focus',
+            }),
+            shortcut({
+              name: 'Sleep',
+              description: 'Night ambience with gentle rain to drift off',
+              play: 'sleep',
+              icon: 'sleep',
+            }),
+            shortcut({
+              name: 'Forest',
+              description: 'Morning birds, forest air and a light breeze',
+              play: 'forest',
+              icon: 'forest',
+            }),
           ],
         },
       }),

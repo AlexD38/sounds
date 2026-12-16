@@ -15,6 +15,8 @@
  *   Falls back to ctx.destination if the element cannot play.
  * - The context is suspended when no voice is active (battery), and resumed
  *   automatically after interruptions / when the page becomes visible again.
+ * - Android: an inaudible media track keeps the app alive with the screen off
+ *   (src/audio/keepAlive.js).
  */
 import {
   MASTER_COMPRESSOR_ATTACK,
@@ -24,6 +26,7 @@ import {
   MASTER_COMPRESSOR_THRESHOLD,
   MASTER_LIMITER,
 } from '../ref/mix.constants';
+import { setKeepAliveHandlers, syncKeepAlive } from '../audio/keepAlive';
 
 const MASTER_VOLUME_KEY = 'aa-master-volume';
 const IDLE_SUSPEND_MS = 4000;
@@ -74,6 +77,11 @@ let snapshot = {
 };
 
 function emit() {
+  const running = Boolean(audioCtx) && audioCtx.state === 'running';
+  syncKeepAlive({
+    audible: running && !userPaused && activeVoices.size > 0,
+    silent: !running || userPaused,
+  });
   const next = {
     contextState: audioCtx ? audioCtx.state : 'idle',
     userPaused,
@@ -297,6 +305,32 @@ export async function resumeSharedAudioContext() {
 }
 
 /**
+ * Start audio without a user gesture, e.g. when the app is opened from a
+ * home-screen shortcut. Installed apps may autoplay (Chrome on Android,
+ * desktop PWAs); elsewhere resume() stays pending until a tap, so give up
+ * after `timeoutMs`. Resolves true when audio is running.
+ */
+export async function tryStartWithoutGesture(timeoutMs = 800) {
+  const ctx = ensureMasterBus();
+  if (ctx.state !== 'running') {
+    let timer = null;
+    await Promise.race([
+      ctx.resume().catch(() => {}),
+      new Promise(resolve => {
+        timer = setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+    clearTimeout(timer);
+  }
+  if (ctx.state !== 'running') {
+    emit();
+    return false;
+  }
+  await resumeSharedAudioContext();
+  return true;
+}
+
+/**
  * Resume for programmatic playback (mix loads, evolve, playlist advance):
  * never overrides a user pause.
  */
@@ -400,3 +434,9 @@ export function unregisterVoice(id) {
 export function hasActiveVoices() {
   return activeVoices.size > 0;
 }
+
+// Audio focus on Android (phone call, another player): behave like a player.
+setKeepAliveHandlers({
+  onSystemPause: () => pauseOutput(),
+  onSystemResume: () => resumeSharedAudioContext(),
+});
