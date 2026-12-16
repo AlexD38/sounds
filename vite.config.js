@@ -28,15 +28,8 @@ function shortcut({ name, short_name = name, description, play, icon }) {
     short_name,
     description,
     url: `/?play=${play}`,
-    icons: [
-      { src: `shortcuts/${icon}.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
-      {
-        src: `shortcuts/${icon}-maskable.png`,
-        sizes: '192x192',
-        type: 'image/png',
-        purpose: 'maskable',
-      },
-    ],
+    // One opaque `any` PNG: what Android launchers render most reliably.
+    icons: [{ src: `shortcuts/${icon}.png`, sizes: '192x192', type: 'image/png' }],
   };
 }
 
