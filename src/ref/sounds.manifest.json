@@ -118,6 +118,16 @@
     "loopFrames": 512000,
     "sampleRate": 32000
   },
+  "synthCrows": {
+    "loop": true,
+    "loopFrames": 3840000,
+    "sampleRate": 32000
+  },
+  "synthDucks": {
+    "loop": true,
+    "loopFrames": 3840000,
+    "sampleRate": 32000
+  },
   "synthLightRain": {
     "loop": true,
     "loopFrames": 640000,
