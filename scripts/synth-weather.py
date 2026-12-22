@@ -404,73 +404,9 @@ def crow_wings():
     return seq(parts[:-1])
 
 
-def formants(*peaks):
-    """Filtre de voix : une somme de bosses (fréquence, largeur, gain)."""
-    def shape(f):
-        g = np.zeros_like(f) + 0.02
-        for fc, bw, gain in peaks:
-            g += gain / (1 + ((f - fc) / bw) ** 2)
-        return g
-    return shape
-
-
-def quack(d, f0, nasal=1.0, rough=0.3, drop=0.18, amp=1.0):
-    """Un « coin » de cane : voix très nasale (beaucoup d'harmoniques, formants serrés autour de 1 kHz),
-    attaque franche, la hauteur qui retombe un peu, et un grain rauque."""
-    t = t_axis(d)
-    x = t / d
-    f = f0 * (1.0 + 0.06 * np.sin(np.pi * np.clip(x * 2.0, 0, 1)) - drop * x)
-    a = env(len(t), 0.008, d * 0.55, 1.2) * amp
-    a = a * (1 - rough * (0.5 + 0.5 * np.sin(TAU * rng.uniform(55, 75) * t)))
-    harm = tuple((k, 1.0 / k ** 0.6) for k in range(1, 16))
-    s = tone(f, a, harm)
-    s = filt(s, formants((950 * nasal, 220, 1.0), (1700 * nasal, 300, 0.7), (2900, 500, 0.25)))
-    s += 0.06 * filt(rng.normal(size=len(t)), band(1200, 3500)) * a
-    return s
-
-
-def duck_quack():
-    """Une cane : un « coin ! » franc, parfois doublé."""
-    f = rng.uniform(270, 320)
-    if rng.uniform() < 0.5:
-        return quack(rng.uniform(0.17, 0.22), f)
-    return seq([quack(rng.uniform(0.15, 0.19), f), rng.uniform(0.1, 0.16), quack(rng.uniform(0.13, 0.17), f * 0.95, amp=0.8)])
-
-
-def duck_laugh():
-    """Le rire de la cane : « COIN coin coin coin coin », de plus en plus bas, court et doux."""
-    f = rng.uniform(285, 325)
-    parts = []
-    k = int(rng.integers(5, 7))
-    for i in range(k):
-        x = i / (k - 1)
-        parts += [quack(0.19 - 0.08 * x, f * (1.06 - 0.2 * x), amp=1.0 - 0.5 * x, drop=0.12),
-                  0.07 + 0.03 * x]
-    return seq(parts[:-1])
-
-
-def duck_drake():
-    """Le colvert (mâle) : un « rhaeb » plus bas, plus rauque et plus discret."""
-    f = rng.uniform(190, 230)
-    parts = [quack(rng.uniform(0.14, 0.18), f, nasal=0.85, rough=0.6, drop=0.1)]
-    if rng.uniform() < 0.6:
-        parts += [rng.uniform(0.12, 0.2), quack(rng.uniform(0.12, 0.16), f * 0.97, nasal=0.85, rough=0.6, drop=0.1, amp=0.8)]
-    return seq(parts)
-
-
-def duck_chatter():
-    """Bavardage tout bas sur l'eau : trois ou quatre petits « coin » rapides."""
-    f = rng.uniform(250, 300)
-    parts = []
-    for i in range(int(rng.integers(3, 5))):
-        parts += [quack(rng.uniform(0.07, 0.1), f * rng.uniform(0.94, 1.06), amp=rng.uniform(0.5, 0.8), drop=0.08),
-                  rng.uniform(0.06, 0.12)]
-    return seq(parts[:-1])
-
-
 # --- animal loops ------------------------------------------------------------
 # The game plays these calls one by one, at random (scripts/ambience.gd: _bird,
-# _owl, raven, duck). Here the same draws (spacing, volume, pitch, position) are laid out
+# _owl, raven). Here the same draws (spacing, volume, pitch, position) are laid out
 # over a long loop.
 
 BIRDS = [bird_tit, bird_tit, bird_finch, bird_finch, bird_blackbird, bird_blackbird,
@@ -538,25 +474,6 @@ def crows_loop(dur=120.0):
     return normalize(out, 0.6)
 
 
-# (call, weight): the game's own odds for females and drakes
-DUCK_FEMALE = [(duck_quack, 3), (duck_quack, 3), (duck_laugh, 1.5), (duck_chatter, 2)]
-DUCK_MALE = [(duck_drake, 3), (duck_chatter, 1)]
-
-
-def ducks_loop(dur=120.0):
-    """A small group of ducks on a pond, never two at once."""
-    out = np.zeros((2, int(dur * SR)))
-    t = 0.5
-    while t < dur - 3:
-        female = rng.random() < 0.5
-        calls, weights = zip(*(DUCK_FEMALE if female else DUCK_MALE))
-        call = calls[int(rng.choice(len(calls), p=np.array(weights) / sum(weights)))]()
-        call = normalize(reverb(normalize(call), 0.35, 0.18), 0.7)
-        place_call(out, call, t, (-10, -6) if female else (-12, -8), 0.065, (3, 8))
-        t += len(call) / SR + rng.uniform(1.5, 7)
-    return normalize(out, 0.6)
-
-
 # --- output ------------------------------------------------------------------
 
 SOUNDS = {
@@ -569,7 +486,6 @@ SOUNDS = {
     'synthOwl': owl_loop,
     'synthHoot': hoot_loop,
     'synthCrows': crows_loop,
-    'synthDucks': ducks_loop,
 }
 
 
