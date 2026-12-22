@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Synthesize the code-generated rain and wind loops (no recording involved).
+Synthesize the code-generated weather and nature loops (no recording involved).
 
 The synthesis code is copied from the "Diorama Cosy" game
-(diorama/tools/make_sounds.py: wind_loop, rain_loop and rain_light_loop, plus
-their helpers).
+(diorama/tools/make_sounds.py: the *_loop functions, bird and
+owl calls, plus their helpers).
 Loops are circular by construction: the end flows exactly into the start.
 Fixed seed: same output on every run; change SEED for other variants.
 
@@ -70,6 +70,13 @@ def smooth_lfo(n, cycles_max, depth=1.0):
     return 1 - depth + depth * x
 
 
+def filt(sig, shape):
+    """Filtrage dans le domaine fréquentiel (sons courts)."""
+    n = len(sig)
+    f = np.fft.rfftfreq(n, 1 / SR)
+    return np.fft.irfft(np.fft.rfft(sig) * shape(f), n)
+
+
 def tone(freq, amp, harmonics=((1, 1.0),), phase0=0.0):
     """Variable-pitch tone: freq (Hz) and amp (envelope) are arrays."""
     ph = TAU * np.cumsum(freq) / SR + phase0
@@ -77,6 +84,28 @@ def tone(freq, amp, harmonics=((1, 1.0),), phase0=0.0):
     for k, g in harmonics:
         out += g * np.sin(k * ph)
     return out * amp
+
+
+def env(n, attack, release, shape=1.0):
+    """Enveloppe attaque linéaire / chute en cloche (secondes)."""
+    t = np.arange(n) / SR
+    dur = n / SR
+    a = np.clip(t / max(attack, 1e-4), 0, 1)
+    r = np.clip((dur - t) / max(release, 1e-4), 0, 1) ** shape
+    return np.sin(a * np.pi / 2) ** 2 * r
+
+
+def reverb(sig, tail=0.35, wet=0.25, bright=6000):
+    """Petite réverbération de sous-bois (convolution avec un bruit qui s'éteint)."""
+    n = int(tail * SR)
+    ir = rng.normal(size=n) * np.exp(-np.arange(n) / (tail * SR / 5))
+    ir = filt(ir, band(200, bright))
+    ir /= np.sqrt((ir ** 2).sum())
+    m = len(sig) + n
+    size = 1 << (m - 1).bit_length()
+    wet_sig = np.fft.irfft(np.fft.rfft(sig, size) * np.fft.rfft(ir, size), size)[:m]
+    out = np.concatenate([sig, np.zeros(n)]) + wet * wet_sig
+    return out
 
 
 def place(buf, sig, at, gain=1.0):
@@ -161,12 +190,247 @@ def rain_light_loop(dur=20.0):
     return normalize(out, 0.6)
 
 
+def stream_loop(dur=14.0):
+    """Ruisseau : murmure continu, clair et léger, et beaucoup de petites bulles qui chantent."""
+    n = int(dur * SR)
+    run = spectral_noise(n, band(400, 2600, 1.6), 2)
+    out = 0.3 * run * smooth_lfo(n, 18, 0.5)
+    low = spectral_noise(n, band(140, 520, 1.5), 2)
+    out += 0.3 * low * smooth_lfo(n, 11, 0.7) ** 2
+    for c in range(2):
+        for _ in range(int(dur * 26)):
+            f0 = rng.uniform(380, 1500)
+            d = rng.uniform(0.025, 0.08)
+            t = t_axis(d)
+            f = f0 * (1 + 1.8 * t / d * rng.uniform(0.1, 0.6))
+            b = tone(f, np.exp(-t / (d / 3.2)) * np.clip(t / 0.002, 0, 1))
+            place(out[c], b, int(rng.uniform(0, n)), gain=rng.uniform(0.04, 0.2))
+    return normalize(out, 0.6)
+
+
+def crickets_loop(dur=16.0):
+    """Grillons la nuit : plusieurs chanteurs (chirps de 3-4 impulsions) et un fond de trilles lointaines."""
+    n = int(dur * SR)
+    out = np.zeros((2, n))
+    for v in range(7):
+        carrier = rng.uniform(4100, 5200)
+        period = dur / int(dur / rng.uniform(0.55, 0.95))   # nombre entier de chirps par boucle
+        pulses = int(rng.integers(3, 5))
+        pan = rng.uniform(0.15, 0.85)
+        gain = rng.uniform(0.25, 1.0)
+        pulse_len = rng.uniform(0.012, 0.018)
+        gap = rng.uniform(0.012, 0.02)
+        tp = t_axis(pulse_len)
+        one = np.sin(TAU * carrier * tp) * np.sin(np.pi * tp / pulse_len) ** 2
+        one += 0.2 * np.sin(TAU * 2 * carrier * tp) * np.sin(np.pi * tp / pulse_len) ** 2
+        start = rng.uniform(0, period)
+        k = 0
+        while start + k * period < dur:
+            if rng.random() < 0.08:   # un silence de temps en temps
+                k += 1
+                continue
+            base = int((start + k * period + rng.normal(0, 0.01)) * SR)
+            g = gain * rng.uniform(0.8, 1.0)
+            for p in range(pulses):
+                at = base + int(p * (pulse_len + gap) * SR)
+                place(out[0], one, at, gain=g * (1 - pan))
+                place(out[1], one, at, gain=g * pan)
+            k += 1
+    # trilles lointaines (grillon des arbres), continues et douces
+    trill = spectral_noise(n, band(2600, 3200, 4), 2)
+    am = 0.5 + 0.5 * np.sin(TAU * (int(dur * 38) / dur) * np.arange(n) / SR)
+    out += 0.12 * trill * am * smooth_lfo(n, 4, 0.5)
+    return normalize(out, 0.55)
+
+
+# --- bird and owl calls (unchanged from the game) ----------------------------
+
+def note(dur, f0, f1, amp=1.0, curve="lin", vib=0.0, vib_rate=40.0, harm=((1, 1.0), (2, 0.12))):
+    t = t_axis(dur)
+    x = t / dur
+    if curve == "up":
+        f = f0 + (f1 - f0) * x ** 2
+    elif curve == "down":
+        f = f0 + (f1 - f0) * (1 - (1 - x) ** 2)
+    elif curve == "arch":
+        f = f0 + (f1 - f0) * np.sin(np.pi * x)
+    else:
+        f = f0 + (f1 - f0) * x
+    if vib:
+        f = f + vib * np.sin(TAU * vib_rate * t)
+    return tone(f, env(len(t), min(0.006, dur / 4), dur * 0.4, 1.2) * amp, harm)
+
+
+def seq(parts):
+    """Concatène des notes et des silences (nombres = silence en s)."""
+    out = []
+    for p in parts:
+        out.append(np.zeros(int(p * SR)) if isinstance(p, (int, float)) else p)
+    return np.concatenate(out)
+
+
+def bird_tit():
+    a, b = rng.uniform(4800, 5600), rng.uniform(3300, 3900)
+    parts = []
+    for _ in range(int(rng.integers(3, 6))):
+        parts += [note(0.085, a, a - 250, curve="down"), 0.03, note(0.11, b, b - 200), rng.uniform(0.07, 0.12)]
+    return seq(parts)
+
+
+def bird_finch():
+    parts = []
+    n = int(rng.integers(9, 14))
+    for i in range(n):
+        x = i / n
+        f = 6200 - 2400 * x
+        d = 0.045 - 0.015 * x
+        parts += [note(d, f + 600, f - 900, curve="down"), 0.018 + 0.02 * (1 - x)]
+    parts += [0.03, note(0.09, 3000, 4300, curve="up"), 0.02, note(0.16, 4400, 2600, curve="arch", vib=120, vib_rate=55)]
+    return seq(parts)
+
+
+def bird_blackbird():
+    parts = []
+    base = rng.uniform(1700, 2300)
+    for _ in range(int(rng.integers(4, 7))):
+        f0 = base * rng.uniform(0.85, 1.45)
+        f1 = f0 * rng.uniform(0.85, 1.2)
+        d = rng.uniform(0.11, 0.24)
+        parts += [note(d, f0, f1, curve=rng.choice(["arch", "lin", "down"]), vib=f0 * 0.015, vib_rate=7,
+                       harm=((1, 1.0), (2, 0.25), (3, 0.06))), rng.uniform(0.03, 0.09)]
+    parts += [0.05]
+    for _ in range(int(rng.integers(3, 6))):   # petit gazouillis aigu final
+        f = rng.uniform(5000, 7000)
+        parts += [note(0.03, f, f - 1200, amp=0.4, curve="down"), 0.012]
+    return seq(parts)
+
+
+def bird_robin():
+    parts = []
+    for _ in range(int(rng.integers(8, 13))):
+        f0 = rng.uniform(3500, 7000)
+        f1 = f0 * rng.uniform(0.7, 1.35)
+        parts += [note(rng.uniform(0.05, 0.12), f0, f1, curve=rng.choice(["up", "down", "arch"]),
+                       vib=rng.uniform(80, 260), vib_rate=rng.uniform(25, 50), amp=rng.uniform(0.5, 1.0)),
+                  rng.uniform(0.01, 0.05)]
+    return seq(parts)
+
+
+def bird_sparrow():
+    parts = []
+    for _ in range(int(rng.integers(3, 6))):
+        t = t_axis(0.07)
+        f = 5200 - 2800 * (t / 0.07) ** 0.7
+        c = tone(f, env(len(t), 0.004, 0.03), ((1, 1.0), (2, 0.45), (3, 0.2)))
+        c += 0.08 * filt(rng.normal(size=len(t)), band(2500, 6000)) * env(len(t), 0.002, 0.03)
+        parts += [c, rng.uniform(0.12, 0.3)]
+    return seq(parts)
+
+
+def bird_dove():
+    def hoo(d, f):
+        t = t_axis(d)
+        s = tone(f * (1 - 0.06 * t / d), env(len(t), d * 0.3, d * 0.5), ((1, 1.0), (2, 0.08)))
+        s += 0.05 * filt(rng.normal(size=len(t)), band(f * 0.8, f * 1.4)) * env(len(t), d * 0.3, d * 0.5)
+        return s
+    f = rng.uniform(480, 560)
+    return seq([hoo(0.35, f), 0.08, hoo(0.6, f * 1.08), 0.12, hoo(0.4, f * 0.96)])
+
+
+def bird_cuckoo():
+    f = rng.uniform(640, 700)
+    return seq([note(0.22, f, f * 0.98, harm=((1, 1.0), (2, 0.1))), 0.12,
+                note(0.3, f * 0.81, f * 0.79, harm=((1, 1.0), (2, 0.1))), 0.5,
+                note(0.22, f, f * 0.98, harm=((1, 1.0), (2, 0.1))), 0.12,
+                note(0.3, f * 0.81, f * 0.79, harm=((1, 1.0), (2, 0.1)))])
+
+
+def owl_hoot():
+    """Chouette hulotte : « houuu… hou-hou-houuuuu »."""
+    def hoo(d, f0, f1, trem=0.0):
+        t = t_axis(d)
+        f = f0 + (f1 - f0) * t / d
+        a = env(len(t), min(0.06, d / 3), d * 0.5)
+        if trem:
+            a *= 1 - 0.35 * (0.5 + 0.5 * np.sin(TAU * trem * t))
+        s = tone(f, a, ((1, 1.0), (2, 0.06)))
+        s += 0.06 * filt(rng.normal(size=len(t)), band(f0 * 0.7, f0 * 1.5)) * a
+        return s
+    f = rng.uniform(430, 490)
+    return seq([hoo(0.5, f, f * 0.96), 1.3, hoo(0.1, f * 0.98, f * 0.97), 0.07,
+                hoo(0.1, f * 0.98, f * 0.97), 0.05, hoo(0.95, f, f * 0.92, trem=9)])
+
+
+def owl_kewick():
+    """Hulotte femelle : « kiwitt »."""
+    t = t_axis(0.3)
+    f = 1700 - 500 * (t / 0.3) + 250 * np.sin(np.pi * t / 0.3)
+    a = env(len(t), 0.02, 0.15)
+    s = tone(f, a, ((1, 1.0), (2, 0.35), (3, 0.12)))
+    s += 0.12 * filt(rng.normal(size=len(t)), band(1200, 3500)) * a
+    return seq([s, 0.25, s * 0.7])
+
+
+# --- bird and owl loops ------------------------------------------------------
+# The game plays these calls one by one, at random (scripts/ambience.gd: _bird,
+# _owl). Here the same draws (spacing, volume, pitch, position) are laid out
+# over a long loop.
+
+BIRDS = [bird_tit, bird_tit, bird_finch, bird_finch, bird_blackbird, bird_blackbird,
+         bird_robin, bird_robin, bird_sparrow, bird_dove, bird_cuckoo]
+OWLS = [owl_hoot, owl_hoot, owl_kewick]
+BIRD_ACTIVITY = 0.7  # 0 to 1; in the game: 0.42 by day, 1 at dawn
+
+
+def place_call(out, call, start, db, pitch, dist):
+    """Place a call around the listener: random direction, fainter with distance."""
+    at = np.arange(0, len(call) - 1, rng.uniform(1 - pitch, 1 + pitch))
+    call = np.interp(at, np.arange(len(call)), call)
+    gain = 10 ** (rng.uniform(*db) / 20) * dist[0] / rng.uniform(*dist)
+    pan = 0.5 + 0.4 * np.sin(rng.uniform(0, TAU))
+    place(out[0], call, int(start * SR), gain=gain * np.cos(pan * np.pi / 2))
+    place(out[1], call, int(start * SR), gain=gain * np.sin(pan * np.pi / 2))
+
+
+def birds_loop(dur=120.0):
+    """Birds in the trees around, never the same one twice in a row."""
+    out = np.zeros((2, int(dur * SR)))
+    t, last = 0.5, -1
+    while t < dur:
+        if rng.random() < 0.35 + 0.65 * BIRD_ACTIVITY:
+            i = int(rng.integers(len(BIRDS)))
+            if i == last:
+                i = (i + 1) % len(BIRDS)
+            last = i
+            call = normalize(reverb(normalize(BIRDS[i]()), 0.45, 0.3), 0.7)
+            place_call(out, call, t, (-15, -6), 0.06, (7, 16))
+        t += (9.0 + (1.1 - 9.0) * BIRD_ACTIVITY) * rng.uniform(0.6, 1.5)
+    return normalize(out, 0.6)
+
+
+def owl_loop(dur=180.0):
+    """An owl further off in the forest, every 25 to 60 s. The first call comes
+    right away, so that starting the player is heard."""
+    out = np.zeros((2, int(dur * SR)))
+    t = 0.5
+    while t < dur - 25:
+        call = OWLS[int(rng.integers(len(OWLS)))]()
+        call = normalize(reverb(normalize(call), 0.9, 0.45, 3000), 0.7)
+        place_call(out, call, t, (-13, -8), 0.03, (14, 24))
+        t += rng.uniform(25, 60)
+    return normalize(out, 0.6)
+
+
 # --- output ------------------------------------------------------------------
 
 SOUNDS = {
     'synthWind': wind_loop,
     'synthRain': rain_loop,
     'synthLightRain': rain_light_loop,
+    'synthStream': stream_loop,
+    'synthCrickets': crickets_loop,
+    'synthBirds': birds_loop,
+    'synthOwl': owl_loop,
 }
 
 

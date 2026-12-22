@@ -108,14 +108,34 @@
     "loopFrames": 2481102,
     "sampleRate": 44100
   },
+  "synthBirds": {
+    "loop": true,
+    "loopFrames": 3840000,
+    "sampleRate": 32000
+  },
+  "synthCrickets": {
+    "loop": true,
+    "loopFrames": 512000,
+    "sampleRate": 32000
+  },
   "synthLightRain": {
     "loop": true,
     "loopFrames": 640000,
     "sampleRate": 32000
   },
+  "synthOwl": {
+    "loop": true,
+    "loopFrames": 5760000,
+    "sampleRate": 32000
+  },
   "synthRain": {
     "loop": true,
     "loopFrames": 640000,
+    "sampleRate": 32000
+  },
+  "synthStream": {
+    "loop": true,
+    "loopFrames": 448000,
     "sampleRate": 32000
   },
   "synthWind": {
