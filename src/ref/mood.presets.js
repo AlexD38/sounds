@@ -24,6 +24,26 @@ export const moodPresets = [
     ],
   },
   {
+    // Same night as in Diorama Cosy: crickets up front, owls further off.
+    id: 'night',
+    label: 'Night',
+    icon: 'cloud-moon',
+    description: 'Crickets, a light breeze and owls calling far off.',
+    players: [
+      { playerTitle: 'synthCrickets', isPlaying: true, volume: 0.6, filter: 12000 },
+      { playerTitle: 'synthWind', isPlaying: true, volume: 0.4, filter: 5000 },
+      { playerTitle: 'synthHoot', isPlaying: true, volume: 0.8, filter: 5000 },
+      {
+        // Slightly slower, so the two owl loops drift apart instead of repeating together.
+        playerTitle: 'synthOwl',
+        isPlaying: true,
+        volume: 0.45,
+        filter: 5000,
+        speed: 0.95,
+      },
+    ],
+  },
+  {
     id: 'cozy',
     label: 'Cozy',
     icon: 'fire',
