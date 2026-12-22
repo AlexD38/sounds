@@ -108,11 +108,6 @@
     "loopFrames": 2481102,
     "sampleRate": 44100
   },
-  "synthBells": {
-    "loop": true,
-    "loopFrames": 5760000,
-    "sampleRate": 32000
-  },
   "synthBirds": {
     "loop": true,
     "loopFrames": 3840000,

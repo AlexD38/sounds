@@ -4,7 +4,7 @@ Synthesize the code-generated weather and nature loops (no recording involved).
 
 The synthesis code is copied from the "Diorama Cosy" game
 (diorama/tools/make_sounds.py: the *_loop functions, animal
-calls, church bell, plus their helpers).
+calls, plus their helpers).
 Loops are circular by construction: the end flows exactly into the start.
 Fixed seed: same output on every run; change SEED for other variants.
 
@@ -474,64 +474,6 @@ def crows_loop(dur=120.0):
     return normalize(out, 0.6)
 
 
-# --- church bell (unchanged from the game) ------------------------------------
-
-def bell(f0, dur=5.0):
-    """Cloche de village : partiels d'une cloche accordée (bourdon, prime, tierce mineure, quinte, nominal…)."""
-    t = t_axis(dur)
-    out = np.zeros_like(t)
-    for ratio, amp, decay in ((0.5, 0.45, 2.2), (1.0, 0.8, 1.5), (1.19, 0.55, 1.1), (1.5, 0.3, 0.8), (2.0, 0.7, 0.9),
-                              (2.51, 0.25, 0.5), (2.66, 0.2, 0.45), (3.01, 0.22, 0.4), (4.17, 0.12, 0.25)):
-        beat = 1 + 0.12 * np.sin(TAU * 0.9 * ratio * t)   # léger battement
-        out += amp * beat * np.exp(-t / decay) * np.sin(TAU * f0 * ratio * t)
-    return out * np.minimum(t / 0.006, 1.0)
-
-
-PEAL_FIRST = 1.0      # first strike of the peal (s)
-PEAL_STEP = 0.8       # from one strike to the next
-PEAL_STRIKES = 12
-
-
-def belfry_hour():
-    """L'heure au clocher : un seul coup, doux."""
-    s = filt(bell(440.0, 5.0), lambda f: 1 / (1 + (f / 2600.0) ** 2))
-    return belfry_tail(s, 0.5)
-
-
-def belfry_peal():
-    """La volée du clocher (matin, midi et soir) : elle prend son élan, sonne, puis s'éteint."""
-    buf = np.zeros(int((PEAL_FIRST + PEAL_STEP * PEAL_STRIKES + 4.0) * SR))
-    for k in range(PEAL_STRIKES):
-        gain = min(1.0, 0.45 + 0.2 * k) * min(1.0, 0.3 + 0.2 * (PEAL_STRIKES - 1 - k))
-        at = PEAL_FIRST + PEAL_STEP * k
-        # le battant frappe un bord puis l'autre : deux couleurs à peine différentes
-        place(buf, bell((440.0, 441.5)[k % 2], 4.5), int(at * SR), gain=gain * (1.0, 0.86)[k % 2])
-    return belfry_tail(filt(buf, lambda f: 1 / (1 + (f / 2600.0) ** 2)), 0.6)
-
-
-def belfry_tail(x, peak):
-    out = reverb(normalize(x), 1.2, 0.25, 3000)
-    n = int(1.5 * SR)
-    out[..., -n:] *= np.linspace(1, 0, n) ** 2
-    if out.ndim > 1:   # son placé dans la scène : une seule voie suffit
-        out = out.mean(axis=0)
-    return normalize(out, peak)
-
-
-# In the game the bell tower rings every hour from 7:00 to 20:00 (one game hour
-# lasts 60 s): a full peal at 7:00, 12:00 and 19:00, a single stroke otherwise
-# (scripts/ambience.gd: _strike_hours).
-
-def bells_loop(hours=5, gap=36.0):
-    """The village bell tower from 7:00 to 11:00: a peal, then one soft stroke
-    per hour. Hours are closer together than in the game (36 s, not 60)."""
-    buf = np.zeros(int(hours * gap * SR))
-    for h in range(hours):
-        call, db = (belfry_peal(), -10) if h == 0 else (belfry_hour(), -13)
-        place(buf, call, int((0.2 + h * gap) * SR), gain=10 ** (db / 20))
-    return normalize(np.array([buf, buf]), 0.6)
-
-
 # --- output ------------------------------------------------------------------
 
 SOUNDS = {
@@ -544,7 +486,6 @@ SOUNDS = {
     'synthOwl': owl_loop,
     'synthHoot': hoot_loop,
     'synthCrows': crows_loop,
-    'synthBells': bells_loop,
 }
 
 
