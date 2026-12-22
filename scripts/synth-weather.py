@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""
+Synthesize the code-generated rain and wind loops (no recording involved).
+
+The synthesis code is copied from the "Diorama Cosy" game
+(diorama/tools/make_sounds.py: wind_loop, rain_loop and rain_light_loop, plus
+their helpers).
+Loops are circular by construction: the end flows exactly into the start.
+Fixed seed: same output on every run; change SEED for other variants.
+
+Writes public/assets/sounds/v2/synth*.mp3 and adds their loop lengths to
+src/ref/sounds.manifest.json. build-loops.py rewrites that manifest
+from scratch: run this script again after it.
+
+Usage:  python3 scripts/synth-weather.py
+Requires ffmpeg (with libmp3lame) and numpy.
+"""
+import json
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT_DIR = ROOT / 'public/assets/sounds/v2'
+MANIFEST = ROOT / 'src/ref/sounds.manifest.json'
+BITRATE = '112k'
+LEVEL = 0.42  # output gain, to sit at the same loudness as the recorded loops
+
+SR = 32000
+SEED = 7
+rng = np.random.default_rng(SEED)
+TAU = 2 * np.pi
+
+
+# --- helpers (unchanged from the game) ---------------------------------------
+
+def t_axis(dur):
+    return np.arange(int(dur * SR)) / SR
+
+
+def spectral_noise(n, shape, channels=1):
+    """Noise whose spectrum follows shape(f), periodic over n samples (perfect loop)."""
+    f = np.fft.rfftfreq(n, 1 / SR)
+    out = []
+    for _ in range(channels):
+        spec = (rng.normal(size=f.size) + 1j * rng.normal(size=f.size)) * shape(f)
+        spec[0] = 0
+        out.append(np.fft.irfft(spec, n))
+    out = np.array(out)
+    return out / (np.abs(out).max() + 1e-9)
+
+
+def band(lo, hi, slope=2.0):
+    def shape(f):
+        g = np.ones_like(f)
+        g *= 1 / (1 + (lo / np.maximum(f, 1)) ** (2 * slope))
+        g *= 1 / (1 + (f / hi) ** (2 * slope))
+        return g
+    return shape
+
+
+def smooth_lfo(n, cycles_max, depth=1.0):
+    """Slow modulation, periodic over n (sines with a whole number of cycles)."""
+    x = np.zeros(n)
+    t = np.arange(n) / n
+    for k in range(1, cycles_max + 1):
+        x += rng.normal() / k * np.sin(TAU * k * t + rng.uniform(0, TAU))
+    x = (x - x.min()) / (x.max() - x.min() + 1e-9)
+    return 1 - depth + depth * x
+
+
+def tone(freq, amp, harmonics=((1, 1.0),), phase0=0.0):
+    """Variable-pitch tone: freq (Hz) and amp (envelope) are arrays."""
+    ph = TAU * np.cumsum(freq) / SR + phase0
+    out = np.zeros_like(freq)
+    for k, g in harmonics:
+        out += g * np.sin(k * ph)
+    return out * amp
+
+
+def place(buf, sig, at, gain=1.0):
+    """Mix sig into buf at a position, wrapping around the loop end."""
+    np.add.at(buf, (np.arange(len(sig)) + at) % len(buf), sig * gain)
+
+
+def normalize(sig, peak=0.7):
+    return sig * (peak / (np.abs(sig).max() + 1e-9))
+
+
+# --- loops (unchanged from the game) -----------------------------------------
+
+def wind_loop(dur=24.0):
+    """Soft wind in the trees: low breath + rustling leaves, in slow gusts."""
+    n = int(dur * SR)
+    low = spectral_noise(n, lambda f: band(60, 500, 1.5)(f) / np.sqrt(np.maximum(f, 20)), 2)
+    leaves = spectral_noise(n, band(1500, 6000, 1.5), 2)
+    out = np.zeros((2, n))
+    for c in range(2):
+        gust = smooth_lfo(n, 5, 0.8)
+        rustle = smooth_lfo(n, 14, 0.9) * gust
+        out[c] = 0.8 * low[c] * gust + 0.22 * leaves[c] * rustle ** 1.5
+    return normalize(out, 0.6)
+
+
+def rain_loop(dur=20.0):
+    """Rain: a wide soft hiss, thousands of small impacts on grass and leaves,
+    and a few bigger drops close by."""
+    n = int(dur * SR)
+    out = np.zeros((2, n))
+    hiss = spectral_noise(n, lambda f: band(400, 9000, 1.2)(f) / np.sqrt(np.maximum(f, 200) / 400), 2)
+    low = spectral_noise(n, band(80, 600, 1.5), 2)
+    for c in range(2):
+        swell = 0.75 + 0.25 * smooth_lfo(n, 4, 1.0)
+        out[c] = (0.42 * hiss[c] + 0.25 * low[c]) * swell
+    for _ in range(int(dur * 260)):          # small impacts (grass, leaves)
+        d = rng.uniform(0.004, 0.012)
+        t = t_axis(d)
+        click = spectral_noise(len(t), band(2500, 9000, 1.0))[0] * np.exp(-t / (d / 4))
+        c = int(rng.integers(0, 2))
+        place(out[c], click, int(rng.uniform(0, n)), gain=rng.uniform(0.04, 0.16))
+    for _ in range(int(dur * 7)):            # big drops close by (a small "plick")
+        f0 = rng.uniform(900, 2200)
+        d = rng.uniform(0.02, 0.05)
+        t = t_axis(d)
+        b = tone(f0 * (1 + 0.6 * t / d), np.exp(-t / (d / 4)) * np.clip(t / 0.001, 0, 1))
+        c = int(rng.integers(0, 2))
+        place(out[c], b, int(rng.uniform(0, n)), gain=rng.uniform(0.05, 0.14))
+    return normalize(out, 0.6)
+
+
+def drop_plink(f0=None, d=None):
+    """Une goutte qui tombe dans l'eau : petite bulle qui monte en fréquence, très courte."""
+    f0 = f0 or rng.uniform(900, 2600)
+    d = d or rng.uniform(0.025, 0.06)
+    t = t_axis(d)
+    f = f0 * (1 + rng.uniform(0.5, 1.4) * t / d)
+    return tone(f, np.exp(-t / (d / 4)) * np.clip(t / 0.0015, 0, 1))
+
+
+def rain_light_loop(dur=20.0):
+    """Pluie fine : un souffle léger et clair, des gouttes bien séparées sur les feuilles et l'herbe.
+    Se mêle à rain_loop (l'averse) selon la force de la pluie."""
+    n = int(dur * SR)
+    out = np.zeros((2, n))
+    hiss = spectral_noise(n, lambda f: band(900, 10000, 1.2)(f) / np.sqrt(np.maximum(f, 300) / 900), 2)
+    for c in range(2):
+        out[c] = 0.16 * hiss[c] * (0.8 + 0.2 * smooth_lfo(n, 3, 1.0))
+    for _ in range(int(dur * 70)):           # gouttes sur les feuilles (« tic » clairs)
+        d = rng.uniform(0.005, 0.016)
+        t = t_axis(d)
+        tick = spectral_noise(len(t), band(1800, 8000, 1.0))[0] * np.exp(-t / (d / 4))
+        f0 = rng.uniform(2200, 5200)
+        tick += 0.4 * np.sin(TAU * f0 * t) * np.exp(-t / (d / 3))
+        c = int(rng.integers(0, 2))
+        place(out[c], tick, int(rng.uniform(0, n)), gain=rng.uniform(0.05, 0.22))
+        place(out[1 - c], tick, int(rng.uniform(0, n)), gain=rng.uniform(0.0, 0.05))
+    for _ in range(int(dur * 4)):            # quelques « plic » tout près
+        c = int(rng.integers(0, 2))
+        place(out[c], drop_plink(), int(rng.uniform(0, n)), gain=rng.uniform(0.06, 0.16))
+    return normalize(out, 0.6)
+
+
+# --- output ------------------------------------------------------------------
+
+SOUNDS = {
+    'synthWind': wind_loop,
+    'synthRain': rain_loop,
+    'synthLightRain': rain_light_loop,
+}
+
+
+def encode(path, sig):
+    pcm = np.ascontiguousarray(sig.T, dtype=np.float32)
+    subprocess.run([
+        'ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ac', '2', '-ar', str(SR),
+        '-i', '-', '-c:a', 'libmp3lame', '-b:a', BITRATE, '-map_metadata', '-1', str(path),
+    ], input=pcm.tobytes(), check=True)
+
+
+def main():
+    global rng
+    manifest = json.loads(MANIFEST.read_text())
+    for title, synth in SOUNDS.items():
+        rng = np.random.default_rng(SEED)
+        sig = synth() * LEVEL
+        path = OUT_DIR / f'{title}.mp3'
+        encode(path, sig)
+        manifest[title] = {'loop': True, 'loopFrames': int(sig.shape[1]), 'sampleRate': SR}
+        print(f'{title}  {sig.shape[1] / SR:.1f}s  {path.stat().st_size // 1024} KB')
+    MANIFEST.write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')
+
+
+if __name__ == '__main__':
+    main()

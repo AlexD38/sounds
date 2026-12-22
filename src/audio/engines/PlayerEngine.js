@@ -326,7 +326,9 @@ class BaseEngine {
 export class SampleEngine extends BaseEngine {
   constructor(title, options) {
     super(title, options);
-    this.usesPerlin = true;
+    // `raw` samples are played as is: no breathing, native stereo kept.
+    this.raw = Boolean(options.raw);
+    this.usesPerlin = !this.raw;
     // Optional reverb send, for samples flagged `reverb` in the catalogue.
     this.hasReverb = Boolean(options.reverb);
     // Start somewhere inside the loop instead of always on its first bar.
@@ -334,6 +336,11 @@ export class SampleEngine extends BaseEngine {
     this.url = options.url ?? soundUrl(title);
     this.buffer = null;
     this.releaseTimer = null;
+  }
+
+  /** The width stage downmixes to mono: raw samples only get the panner. */
+  stripOptions() {
+    return { ...super.stripOptions(), panOnly: this.raw };
   }
 
   async prepare() {
@@ -748,6 +755,7 @@ export function createEngine(sound, options) {
         ...options,
         reverb: sound.reverb,
         randomStart: sound.randomStart,
+        raw: sound.raw,
       });
   }
 }

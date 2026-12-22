@@ -69,7 +69,11 @@ function controlGroups({ sound, params, band, handlers }) {
         value={params.pan}
         onChange={handlers.onPan}
         onCommit={handlers.onCommit}
-      />,
+      />
+    );
+  }
+  if (!isBowl && !sound.raw) {
+    space.push(
       <SliderRow
         key="width"
         icon="expand"

@@ -53,6 +53,9 @@ export const PlayerTitle = ({ title, isPlaying }) => {
   } else if (title === 'koshiChime') {
     // Tons cristallins du carillon Koshi.
     iconLabel = 'gem';
+  } else if (title.startsWith('synth')) {
+    // Icône provisoire commune aux sons générés par code (en test).
+    iconLabel = 'star';
   } else if (title === 'cat') {
     iconLabel = 'cat';
   } else if (title === 'forest') {

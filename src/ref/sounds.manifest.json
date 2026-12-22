@@ -108,6 +108,21 @@
     "loopFrames": 2481102,
     "sampleRate": 44100
   },
+  "synthLightRain": {
+    "loop": true,
+    "loopFrames": 640000,
+    "sampleRate": 32000
+  },
+  "synthRain": {
+    "loop": true,
+    "loopFrames": 640000,
+    "sampleRate": 32000
+  },
+  "synthWind": {
+    "loop": true,
+    "loopFrames": 768000,
+    "sampleRate": 32000
+  },
   "thunder": {
     "loop": true,
     "loopFrames": 1158595,
