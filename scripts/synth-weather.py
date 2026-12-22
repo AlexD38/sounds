@@ -505,17 +505,22 @@ def birds_loop(dur=120.0):
     return normalize(out, 0.6)
 
 
-def owl_loop(dur=180.0):
+def owl_loop(dur=180.0, owls=OWLS):
     """An owl further off in the forest, every 25 to 60 s. The first call comes
     right away, so that starting the player is heard."""
     out = np.zeros((2, int(dur * SR)))
     t = 0.5
     while t < dur - 25:
-        call = OWLS[int(rng.integers(len(OWLS)))]()
+        call = owls[int(rng.integers(len(owls)))]()
         call = normalize(reverb(normalize(call), 0.9, 0.45, 3000), 0.7)
         place_call(out, call, t, (-13, -8), 0.03, (14, 24))
         t += rng.uniform(25, 60)
     return normalize(out, 0.6)
+
+
+def hoot_loop():
+    """The hooting call alone ("hooo... hoo-hoo-hoooo"), rare in owl_loop."""
+    return owl_loop(owls=[owl_hoot])
 
 
 def crows_loop(dur=120.0):
@@ -562,6 +567,7 @@ SOUNDS = {
     'synthCrickets': crickets_loop,
     'synthBirds': birds_loop,
     'synthOwl': owl_loop,
+    'synthHoot': hoot_loop,
     'synthCrows': crows_loop,
     'synthDucks': ducks_loop,
 }
