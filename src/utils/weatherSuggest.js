@@ -47,7 +47,7 @@ function mapWeatherToMood(code, isNight) {
     return { moodId: 'focus', label: 'Foggy focus' };
   }
   if ([0, 1].includes(code) && isNight) {
-    return { moodId: 'sleep', label: 'Clear night' };
+    return { moodId: 'night', label: 'Clear night' };
   }
   if ([0, 1, 2].includes(code)) {
     return { moodId: 'shore', label: 'Open air' };
