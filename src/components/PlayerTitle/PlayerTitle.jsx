@@ -1,27 +1,16 @@
 import { formatPlayerLabel } from '../../utils/formatPlayerLabel';
-import { isWindCreator } from '../../utils/windCreator';
+import { getSoundGroup } from '../../ref/soundGroups';
 
 export const PlayerTitle = ({ title, isPlaying }) => {
   let iconLabel = 'question';
   let iconModifier = '';
-  if (title === 'morning') {
-    iconLabel = 'dove';
-  } else if (title === 'birdWoods') {
-    iconLabel = 'tree';
+  const group = getSoundGroup(title);
+  if (group) {
+    iconLabel = group.icon;
   } else if (title === 'fire') {
     iconLabel = 'fire';
   } else if (title === 'village') {
     iconLabel = 'house';
-  } else if (title === 'spring') {
-    iconLabel = 'seedling';
-  } else if (title === 'ocean') {
-    iconLabel = 'house-tsunami';
-  } else if (title === 'lake') {
-    iconLabel = 'water';
-  } else if (title === 'lightRain') {
-    iconLabel = 'cloud-rain';
-  } else if (title === 'heavyRain') {
-    iconLabel = 'cloud-showers-heavy';
   } else if (title === 'thunder') {
     iconLabel = 'cloud-bolt';
   } else if (title === 'train') {
@@ -32,8 +21,6 @@ export const PlayerTitle = ({ title, isPlaying }) => {
     iconLabel = 'ghost';
   } else if (title === 'chatter') {
     iconLabel = 'comments';
-  } else if (title === 'crow') {
-    iconLabel = 'crow';
   } else if (title === 'music') {
     iconLabel = 'music';
   } else if (title === 'book') {
@@ -44,22 +31,15 @@ export const PlayerTitle = ({ title, isPlaying }) => {
     iconLabel = 'wave-square';
   } else if (title === 'bowl') {
     iconLabel = 'bell';
-  } else if (isWindCreator(title)) {
-    iconLabel = 'wind';
   } else if (title === 'bambooChime') {
     // Barres de longueurs différentes, retournées : des tubes suspendus.
     iconLabel = 'chart-simple';
     iconModifier = ' fa-flip-vertical';
-  } else if (title === 'koshiChime') {
-    // Tons cristallins du carillon Koshi.
-    iconLabel = 'gem';
-  } else if (title.startsWith('synth')) {
-    // Icône provisoire commune aux sons générés par code (en test).
-    iconLabel = 'star';
+  } else if (title === 'synthCrickets') {
+    // Pas de grillon dans Font Awesome : le criquet est le plus proche.
+    iconLabel = 'locust';
   } else if (title === 'cat') {
     iconLabel = 'cat';
-  } else if (title === 'forest') {
-    iconLabel = 'tree';
   } else if (title === 'home') {
     iconLabel = 'house-chimney';
   } else if (title === 'city') {

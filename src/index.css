@@ -17,9 +17,26 @@
   --blur-glass: blur(20px);
 
   /* Layout */
-  --bottom-bar-height: 5.5rem;
+  --bottom-bar-height: 5rem; /* follows BottomBar/styles.css breakpoints */
   --active-dock-height: 3rem;
+  --active-dock-gap: 0.75rem;
+
+  /* Sounds arriving / leaving (src/utils/presence.js) */
+  --presence-duration: 0.35s;
+  --presence-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --header-height: 4rem;
+}
+
+@media (min-width: 480px) {
+  :root {
+    --bottom-bar-height: 5.65rem;
+  }
+}
+
+@media (max-width: 380px) {
+  :root {
+    --bottom-bar-height: 4.35rem;
+  }
 }
 
 *,

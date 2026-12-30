@@ -15,6 +15,7 @@ export function MixerChannel({
   order,
   muted,
   selected,
+  presence,
   handlers,
   onSelect,
   onToggleMute,
@@ -25,8 +26,9 @@ export function MixerChannel({
 
   return (
     <div
-      className={`mixer-channel${selected ? ' is-selected' : ''}${muted ? ' is-muted' : ''}`}
+      className={`mixer-channel${selected ? ' is-selected' : ''}${muted ? ' is-muted' : ''} ${presence.className}`}
       style={{ order }}
+      inert={presence.leaving}
     >
       <button
         type="button"

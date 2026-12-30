@@ -1,6 +1,6 @@
 import { config, getSoundConfig } from '../ref/random.config';
+import { sharesGroup } from '../ref/soundGroups';
 import { notify } from '../store/notifications';
-import { hasFreesoundApiKey } from '../ref/localMusic';
 import { randomWindParams } from '../ref/windPresets';
 import { isWindCreator } from './windCreator';
 
@@ -30,12 +30,7 @@ export function generateRandomMix({ loadMix }) {
   const numberOfPlayersNeeded =
     numberOfPlayersArr[Math.floor(Math.random() * numberOfPlayersArr.length)];
 
-  const pool = config.filter(player => {
-    if (player.title === 'music') return hasFreesoundApiKey();
-    return true;
-  });
-
-  const availableIndexes = Array.from({ length: pool.length }, (_, i) => i);
+  const availableIndexes = Array.from({ length: config.length }, (_, i) => i);
 
   for (
     let i = 0;
@@ -46,7 +41,13 @@ export function generateRandomMix({ loadMix }) {
       Math.random() * availableIndexes.length
     );
     const playerIndex = availableIndexes.splice(randomIdxInAvailable, 1)[0];
-    const targetedPlayer = pool[playerIndex];
+    const targetedPlayer = config[playerIndex];
+    // One variant per tile.
+    for (let j = availableIndexes.length - 1; j >= 0; j--) {
+      if (sharesGroup(config[availableIndexes[j]].title, [targetedPlayer.title])) {
+        availableIndexes.splice(j, 1);
+      }
+    }
 
     const entry = {
       playerTitle: targetedPlayer.title,

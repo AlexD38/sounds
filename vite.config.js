@@ -1,25 +1,6 @@
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
-import { lookupFreesoundSound } from './api/_freesound.js';
-
-/** Serve /api/freesound/:id during `vite dev` (Vercel serves it in production). */
-function freesoundDevProxy(token) {
-  return {
-    name: 'freesound-dev-proxy',
-    configureServer(server) {
-      server.middlewares.use('/api/freesound/', async (req, res) => {
-        const id = decodeURIComponent(
-          (req.url || '').replace(/^\//, '').split('?')[0]
-        );
-        const { status, body } = await lookupFreesoundSound(id, token);
-        res.statusCode = status;
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify(body));
-      });
-    },
-  };
-}
 
 /** A manifest shortcut opening `/?play=<play>` (see src/utils/launchShortcut.js). */
 function shortcut({ name, short_name = name, description, play, icon }) {
@@ -34,13 +15,10 @@ function shortcut({ name, short_name = name, description, play, icon }) {
 }
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '');
-
+export default defineConfig(() => {
   return {
     plugins: [
       react(),
-      freesoundDevProxy(env.FREESOUND_API_KEY),
       VitePWA({
         registerType: 'autoUpdate',
         // Never install a service worker during `vite` / `npm run dev`.
@@ -72,7 +50,8 @@ export default defineConfig(({ mode }) => {
               options: {
                 cacheName: 'aa-sound-library',
                 expiration: {
-                  maxEntries: 60,
+                  // Must exceed ALL_SOUND_URLS (ThemePicker.jsx), or offline evicts sounds.
+                  maxEntries: 160,
                   maxAgeSeconds: 60 * 60 * 24 * 90,
                 },
                 cacheableResponse: {

@@ -1,5 +1,5 @@
 import { config, getSoundConfig } from '../ref/random.config';
-import { hasFreesoundApiKey } from '../ref/localMusic';
+import { sharesGroup } from '../ref/soundGroups';
 import { randomWindParams } from '../ref/windPresets';
 import { isWindCreator } from './windCreator';
 
@@ -98,13 +98,11 @@ function snapshotPlayingEntries(snapshotMix) {
       windParams: data.windParams,
       pan: data.pan,
       width: data.width,
-      stretch: data.stretch,
+      melody: data.melody,
     });
   }
   return playing;
 }
-
-const isAvailable = player => player.title !== 'music' || hasFreesoundApiKey();
 
 /** Tags shared by the current layers define the mix "family". */
 export function mixFamilyTags(playing) {
@@ -117,7 +115,7 @@ export function mixFamilyTags(playing) {
 }
 
 export function getPool(playing = [], scope = 'explore') {
-  const all = config.filter(isAvailable);
+  const all = config;
   if (scope !== 'mood' || playing.length === 0) return all;
   const family = mixFamilyTags(playing);
   // "eerie" sounds only join a mix that is already eerie.
@@ -153,7 +151,11 @@ export function computeEvolvedMix(snapshotMix, settings = DEFAULT_EVOLVE_SETTING
 
   const pool = getPool(playing, scope);
   const nextPlayers = playing.map(p => ({ ...p }));
-  const freePool = pool.filter(p => !nextPlayers.some(n => n.playerTitle === p.title));
+  const usedTitles = nextPlayers.map(p => p.playerTitle);
+  // One variant per tile: never add a second rain, wind…
+  const freePool = pool.filter(
+    p => !usedTitles.includes(p.title) && !sharesGroup(p.title, usedTitles)
+  );
   const pickFree = () => freePool[Math.floor(Math.random() * freePool.length)];
   const pickIndexExcept = except => {
     const candidates = nextPlayers.map((_, i) => i).filter(i => i !== except);

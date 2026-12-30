@@ -7,6 +7,7 @@
  * arbitrary keys.
  */
 import { config } from '../ref/random.config';
+import { sanitizeMelodyParams } from '../audio/melodyComposer';
 import { MAX_WIND_LAYERS } from './windCreator';
 
 export const MIX_LIMITS = Object.freeze({
@@ -97,7 +98,7 @@ export function sanitizePlayer(raw, titles = validTitles()) {
     const value = clampNumber(raw[key], range);
     if (value !== undefined) entry[key] = value;
   }
-  if (raw.stretch != null) entry.stretch = Boolean(raw.stretch);
+  if (raw.melody) entry.melody = sanitizeMelodyParams(raw.melody);
   if (raw.isStereo === true && entry.width === undefined) entry.width = 1;
   if (raw.windParams) {
     const wind = sanitizeWindParams(raw.windParams);

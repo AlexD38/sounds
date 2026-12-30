@@ -18,7 +18,7 @@
 
 .app:has(.active-mix-dock--visible) {
   padding-bottom: calc(
-    var(--bottom-bar-height) + var(--active-dock-height) +
+    var(--bottom-bar-height) + var(--active-dock-gap) + var(--active-dock-height) +
       env(safe-area-inset-bottom, 0px)
   );
 }

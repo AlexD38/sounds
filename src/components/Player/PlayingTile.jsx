@@ -9,12 +9,16 @@ import { volumePercent } from '../../utils/volume';
  * Drag up/down on it to set the volume (the ring fills); tap it or
  * "Adjust" to open its own controls sheet.
  */
-export function PlayingTile({ sound, params, ui, order, handlers, onOpen }) {
+export function PlayingTile({ sound, params, ui, order, presence, handlers, onOpen }) {
   const name = formatPlayerLabel(sound.title);
   const pct = volumePercent(params.volume);
 
   return (
-    <div className="playing-tile" style={{ order }}>
+    <div
+      className={`playing-tile ${presence.className}`}
+      style={{ order }}
+      inert={presence.leaving}
+    >
       <DragControl
         className="playing-tile__drag"
         orientation="vertical"

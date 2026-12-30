@@ -1,0 +1,6 @@
+Salamander Grand Piano, by Alexander Holm
+https://archive.org/details/SalamanderGrandPianoV3
+Licensed under CC BY 3.0: https://creativecommons.org/licenses/by/3.0/
+
+MP3 version from the Tone.js project: https://github.com/Tonejs/audio
+Changes: 17 notes kept (C2 to C6, every minor third), each cut to 8 seconds.

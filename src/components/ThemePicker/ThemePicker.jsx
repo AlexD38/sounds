@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTheme } from '../../context/theme';
 import { themes } from '../../ref/themes';
-import { ALL_SOUND_URLS } from '../../ref/sounds';
+import { SOUND_FILE_URLS } from '../../ref/sounds';
+import { INSTRUMENT_SOUND_URLS } from '../../ref/instruments';
 import {
   countOfflineSounds,
   downloadForOffline,
@@ -11,6 +12,9 @@ import { notify } from '../../store/notifications';
 import { setControlsLayout, useControls } from '../../store/controlsStore';
 import { Sheet } from '../Sheet/Sheet';
 import './styles.css';
+
+/** Every file-based sound, for the offline download. */
+const ALL_SOUND_URLS = [...SOUND_FILE_URLS, ...INSTRUMENT_SOUND_URLS];
 
 /** Opt-in offline download of the whole sound library (~33 MB). */
 function OfflineSection() {

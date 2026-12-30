@@ -33,14 +33,6 @@ export const moodPresets = [
       { playerTitle: 'synthCrickets', isPlaying: true, volume: 0.6, filter: 12000 },
       { playerTitle: 'synthWind', isPlaying: true, volume: 0.4, filter: 5000 },
       { playerTitle: 'synthHoot', isPlaying: true, volume: 0.8, filter: 5000 },
-      {
-        // Slightly slower, so the two owl loops drift apart instead of repeating together.
-        playerTitle: 'synthOwl',
-        isPlaying: true,
-        volume: 0.45,
-        filter: 5000,
-        speed: 0.95,
-      },
     ],
   },
   {

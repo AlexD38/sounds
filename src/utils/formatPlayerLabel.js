@@ -1,11 +1,10 @@
+import { variantLabel } from '../ref/soundGroups';
+
 export const formatPlayerLabel = title => {
+  const variant = variantLabel(title);
+  if (variant) return variant;
   const labels = {
     whiteNoise: 'White Noise',
-    lightRain: 'Light Rain',
-    heavyRain: 'Heavy Rain',
-    birdWoods: 'Bird Woods',
-    windCreator: 'Wind',
-    koshiChime: 'Koshi',
     bambooChime: 'Bamboo',
   };
   if (labels[title]) return labels[title];

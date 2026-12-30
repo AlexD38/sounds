@@ -12,7 +12,7 @@ For every looping sound:
 A manifest (src/ref/sounds.manifest.json) records each loop's exact length so
 the player can set loopStart/loopEnd and skip any decoder padding.
 
-Music tracks are only re-encoded (not looped); one-shots are copied.
+One-shots are copied. Piano notes (v2/piano/) are not handled here.
 
 Usage:  python3 scripts/build-loops.py [--src public/assets/sounds]
 Requires ffmpeg (with libmp3lame) and numpy.
@@ -31,9 +31,7 @@ CROSSFADE_SECONDS = 4.0
 SKIP_HEAD_SECONDS = 0.5  # avoid fade-ins present at the start of recordings
 STEREO_BITRATE = '112k'
 MONO_BITRATE = '64k'
-MUSIC_BITRATE = '128k'
 
-MUSIC = {'chopin', 'piano'}
 ONE_SHOTS = {'bowl'}
 
 
@@ -112,10 +110,6 @@ def main():
 
         if title in ONE_SHOTS:
             shutil.copyfile(path, dest)
-            manifest[title] = {'loop': False}
-        elif title in MUSIC:
-            pcm = decode(path, 0, duration, channels, rate)
-            encode(pcm, dest, channels, rate, cap_bitrate(MUSIC_BITRATE, source_bps))
             manifest[title] = {'loop': False}
         else:
             usable = duration - SKIP_HEAD_SECONDS

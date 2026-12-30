@@ -8,10 +8,15 @@ import {
   useControls,
 } from '../../store/controlsStore';
 import { bySoundOrder } from '../../utils/soundOrder';
+import { useSoundPresence } from '../../utils/presence';
 import { lockScroll } from '../../utils/scrollLock';
 import { getMoodPresetById } from '../../ref/mood.presets';
 import { formatPlayerLabel } from '../../utils/formatPlayerLabel';
 import { formatEvolveInterval } from '../../utils/evolveMix';
+import { getSoundGroup } from '../../ref/soundGroups';
+import { getSoundConfig } from '../../ref/random.config';
+import { switchVariant } from '../../store/variantStore';
+import { OptionPicker } from '../Player/OptionPicker';
 import { PlayerTitle } from '../PlayerTitle/PlayerTitle';
 import './styles.css';
 
@@ -46,26 +51,6 @@ function CloseButton() {
   );
 }
 
-function ChipContent({ title }) {
-  return (
-    <>
-      <span className="active-mix-dock__chip-icon" aria-hidden="true">
-        <PlayerTitle title={title} isPlaying={true} />
-      </span>
-      <span className="active-mix-dock__chip-label">{formatPlayerLabel(title)}</span>
-    </>
-  );
-}
-
-function DockMeta({ count, icon }) {
-  return (
-    <span className="active-mix-dock__meta">
-      <span className="active-mix-dock__count">{count}</span>
-      <i className={`fa-solid fa-${icon} active-mix-dock__expand-icon`} aria-hidden="true" />
-    </span>
-  );
-}
-
 export function ActiveMixDock() {
   const {
     activeMix,
@@ -94,6 +79,14 @@ export function ActiveMixDock() {
     [playingKey]
   );
 
+  // Same list plus the sounds still animating out.
+  const presentSounds = useSoundPresence(
+    useMemo(() => playingTitles.map(playerTitle => ({ playerTitle })), [playingTitles])
+  );
+  const shownSounds = [...presentSounds].sort((a, b) =>
+    bySoundOrder(a.playerTitle, b.playerTitle)
+  );
+
   const playingCount = playingTitles.length;
   const isExpanded = isOpen && playingCount > 0;
   const isMixer = layout === 'mixer';
@@ -103,6 +96,12 @@ export function ActiveMixDock() {
   useEffect(() => {
     if (playingCount > 0 && selectedIndex === -1) selectControls(playingTitles[0]);
   }, [playingCount, selectedIndex, playingTitles]);
+
+  const group = isExpanded && selectedIndex !== -1 ? getSoundGroup(selected) : null;
+
+  // A sound with its own picker keeps a single pair of chevrons: the chips
+  // above already switch between playing sounds.
+  const hasSteps = playingCount > 1 && getSoundConfig(selected)?.kind !== 'melody';
 
   const step = delta => {
     const index = (Math.max(selectedIndex, 0) + delta + playingCount) % playingCount;
@@ -120,13 +119,13 @@ export function ActiveMixDock() {
       return;
     }
 
-    if (!sessionStorage.getItem(DOCK_HINT_KEY)) {
+    if (isMixer && !sessionStorage.getItem(DOCK_HINT_KEY)) {
       sessionStorage.setItem(DOCK_HINT_KEY, '1');
       setShowHint(true);
       const timer = setTimeout(() => setShowHint(false), 3200);
       return () => clearTimeout(timer);
     }
-  }, [playingCount]);
+  }, [playingCount, isMixer]);
 
   useEffect(() => {
     if (!isExpanded) return;
@@ -210,11 +209,12 @@ export function ActiveMixDock() {
                     Sound controls
                   </h2>
                   <div className="focus-chips" role="group" aria-label="Playing sounds">
-                    {playingTitles.map(title => (
+                    {shownSounds.map(({ playerTitle: title, leaving }) => (
                       <button
                         key={title}
                         type="button"
-                        className={`focus-chip${title === selected ? ' is-selected' : ''}`}
+                        className={`focus-chip${title === selected ? ' is-selected' : ''}${leaving ? ' is-leaving' : ''}`}
+                        inert={leaving}
                         onClick={() => selectControls(title)}
                         aria-pressed={title === selected}
                       >
@@ -227,9 +227,9 @@ export function ActiveMixDock() {
                   </div>
                   <CloseButton />
                 </div>
-                {selectedIndex !== -1 && (
+                {selectedIndex !== -1 && !group && (
                   <div className="focus-nav">
-                    {playingCount > 1 && (
+                    {hasSteps && (
                       <button
                         type="button"
                         className="focus-nav__step"
@@ -252,7 +252,7 @@ export function ActiveMixDock() {
                         )}
                       </span>
                     </div>
-                    {playingCount > 1 && (
+                    {hasSteps && (
                       <button
                         type="button"
                         className="focus-nav__step"
@@ -275,6 +275,21 @@ export function ActiveMixDock() {
           aria-label="Volumes"
           hidden={!isExpanded || !isMixer}
         />
+        {group && (
+          <div className="dock-sheet__variants">
+            <OptionPicker
+              key={group.id}
+              name={`${group.label} sound`}
+              options={group.variants.map(({ title, label }) => ({
+                id: title,
+                label,
+                icon: group.icon,
+              }))}
+              value={selected}
+              onSelect={title => switchVariant(selected, title)}
+            />
+          </div>
+        )}
         <div id="active-mix-portal" className="active-mix-dock__cards" />
       </div>
 
@@ -301,13 +316,14 @@ export function ActiveMixDock() {
           </span>
         ))}
 
-      <aside
-        className={`active-mix-dock${playingCount > 0 ? ' active-mix-dock--visible' : ''}${showHint ? ' active-mix-dock--hint' : ''}${isExpanded ? ' active-mix-dock--expanded' : ''}`}
-        aria-label="Now playing"
-        aria-hidden={playingCount === 0}
-      >
-        <div className="active-mix-dock__compact">
-          {isMixer ? (
+      {/* The focus layout already shows the playing sounds as tiles. */}
+      {isMixer && (
+        <aside
+          className={`active-mix-dock${playingCount > 0 ? ' active-mix-dock--visible' : ''}${showHint ? ' active-mix-dock--hint' : ''}${isExpanded ? ' active-mix-dock--expanded' : ''}`}
+          aria-label="Now playing"
+          aria-hidden={playingCount === 0}
+        >
+          <div className="active-mix-dock__compact">
             <button
               type="button"
               className="active-mix-dock__expand"
@@ -317,43 +333,26 @@ export function ActiveMixDock() {
               aria-label={`Open the mixer, ${playingCount} sound${playingCount === 1 ? '' : 's'} playing.`}
             >
               <span className="active-mix-dock__chips">
-                {playingTitles.map(title => (
-                  <span key={title} className="active-mix-dock__chip">
-                    <ChipContent title={title} />
+                {shownSounds.map(({ playerTitle: title, leaving }) => (
+                  <span
+                    key={title}
+                    className={`active-mix-dock__chip${leaving ? ' is-leaving' : ''}`}
+                  >
+                    <span className="active-mix-dock__chip-icon" aria-hidden="true">
+                      <PlayerTitle title={title} isPlaying={true} />
+                    </span>
+                    <span className="active-mix-dock__chip-label">{formatPlayerLabel(title)}</span>
                   </span>
                 ))}
               </span>
-              <DockMeta count={playingCount} icon="sliders" />
+              <i
+                className="fa-solid fa-chevron-up active-mix-dock__expand-icon"
+                aria-hidden="true"
+              />
             </button>
-          ) : (
-            <div className="active-mix-dock__expand active-mix-dock__expand--split">
-              <span className="active-mix-dock__chips">
-                {playingTitles.map(title => (
-                  <button
-                    key={title}
-                    type="button"
-                    className="active-mix-dock__chip active-mix-dock__chip--button"
-                    onClick={() => openControls(title)}
-                    aria-label={`Adjust ${formatPlayerLabel(title)}`}
-                  >
-                    <ChipContent title={title} />
-                  </button>
-                ))}
-              </span>
-              <button
-                type="button"
-                className="active-mix-dock__meta-button"
-                onClick={() => openControls()}
-                aria-expanded={isExpanded}
-                aria-controls="active-mix-portal"
-                aria-label={`Now playing, ${playingCount} sound${playingCount === 1 ? '' : 's'}. Open controls.`}
-              >
-                <DockMeta count={playingCount} icon="chevron-up" />
-              </button>
-            </div>
-          )}
-        </div>
-      </aside>
+          </div>
+        </aside>
+      )}
     </>
   );
 }

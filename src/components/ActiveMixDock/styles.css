@@ -1,13 +1,14 @@
-/* ── Compact strip ── */
+/* ── Compact strip (mixer layout) ── */
 .active-mix-dock {
   position: fixed;
   left: 0;
   right: 0;
   bottom: calc(
-    var(--bottom-bar-height) + env(safe-area-inset-bottom, 0px)
+    var(--bottom-bar-height) + var(--active-dock-gap) +
+      env(safe-area-inset-bottom, 0px)
   );
   z-index: 90;
-  padding: 0 0.75rem;
+  padding: 0 1rem;
   pointer-events: none;
   opacity: 0;
   transform: translateY(0.35rem);
@@ -48,9 +49,16 @@
   align-items: center;
   gap: 0.45rem;
   width: 100%;
-  max-width: 32rem;
+  max-width: 30rem;
   margin: 0 auto;
   min-height: var(--active-dock-height);
+}
+
+/* Same width as the bottom bar. */
+@media (min-width: 480px) {
+  .active-mix-dock__compact {
+    max-width: 28rem;
+  }
 }
 
 .active-mix-dock__expand {
@@ -58,8 +66,10 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.45rem 0.65rem;
+  justify-content: center;
+  position: relative;
+  /* Same room on both sides: the chips stay centred beside the chevron. */
+  padding: 0.45rem 2.25rem;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-lg);
   background: var(--color-bg-elevated);
@@ -193,7 +203,7 @@
 }
 
 .active-mix-dock__chips {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -215,6 +225,39 @@
   border-radius: var(--radius-full);
   background: var(--color-accent-muted-bg);
   border: 1px solid var(--color-border);
+  max-width: 8rem;
+  overflow: hidden;
+  transition:
+    max-width var(--presence-duration) var(--presence-ease),
+    margin var(--presence-duration) var(--presence-ease),
+    padding var(--presence-duration) var(--presence-ease),
+    transform var(--presence-duration) var(--presence-ease),
+    opacity var(--presence-duration) ease;
+}
+
+.active-mix-dock__chip.is-leaving {
+  max-width: 0;
+  margin-right: -0.35rem;
+  padding-inline: 0;
+  opacity: 0;
+  transform: translateY(0.5rem) scale(0.85);
+}
+
+@starting-style {
+  .active-mix-dock__chip {
+    max-width: 0;
+    margin-right: -0.35rem;
+    padding-inline: 0;
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .active-mix-dock__chip,
+  .focus-chip {
+    transition: none;
+  }
 }
 
 .active-mix-dock__chip-icon {
@@ -240,69 +283,13 @@
   white-space: nowrap;
 }
 
-.active-mix-dock__meta {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.active-mix-dock__count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.15rem;
-  height: 1.15rem;
-  padding: 0 0.3rem;
-  font-size: 0.6rem;
-  font-weight: 700;
-  color: var(--color-text-inverse);
-  background: var(--color-accent);
-  border-radius: var(--radius-full);
-}
-
 .active-mix-dock__expand-icon {
-  font-size: 0.65rem;
+  position: absolute;
+  right: 0.9rem;
+  font-size: 0.75rem;
   color: var(--color-text-muted);
 }
 
-/* Focus layout: chips are separate buttons inside the bar */
-.active-mix-dock__expand--split {
-  cursor: default;
-  padding-right: 0.3rem;
-}
-
-.active-mix-dock__chip--button {
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  min-height: 2rem;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.active-mix-dock__chip--button:hover {
-  border-color: var(--color-accent);
-}
-
-.active-mix-dock__meta-button {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  min-height: 2.25rem;
-  padding: 0 0.45rem;
-  border: none;
-  border-radius: var(--radius-md);
-  background: transparent;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.active-mix-dock__meta-button:hover {
-  background: var(--color-accent-subtle);
-}
-
-.active-mix-dock__chip--button:focus-visible,
-.active-mix-dock__meta-button:focus-visible,
 .active-mix-dock__expand:focus-visible {
   outline: 2px solid var(--color-accent-bright);
   outline-offset: 2px;
@@ -450,6 +437,10 @@
   font-size: 0.8rem;
 }
 
+.dock-sheet__variants {
+  flex-shrink: 0;
+}
+
 .dock-portal-panel--open .active-mix-dock__cards {
   flex: 1;
   min-height: 0;
@@ -490,11 +481,25 @@
   font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
+  max-width: 12rem;
   transition:
     background 0.2s ease,
     border-color 0.2s ease,
-    color 0.2s ease;
+    color 0.2s ease,
+    max-width var(--presence-duration) var(--presence-ease),
+    margin var(--presence-duration) var(--presence-ease),
+    padding var(--presence-duration) var(--presence-ease),
+    opacity var(--presence-duration) ease;
+}
+
+.focus-chip.is-leaving {
+  max-width: 0;
+  margin-right: -0.4rem;
+  padding-inline: 0;
+  overflow: hidden;
+  opacity: 0;
 }
 
 .focus-chip.is-selected {
@@ -594,11 +599,6 @@
   outline-offset: 2px;
 }
 
-.active-player-card__stretch.player-control-btn--active {
-  border-color: color-mix(in srgb, var(--color-warm) 40%, var(--color-accent));
-  color: var(--color-warm);
-}
-
 .active-player-card__wind-params {
   display: flex;
   flex-direction: column;
@@ -616,17 +616,6 @@
   font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
   text-align: right;
-}
-
-.active-player-card__stretch {
-  width: 100%;
-  gap: 0.4rem;
-  margin-top: 0.15rem;
-}
-
-.active-player-card__stretch-label {
-  font-size: 0.7rem;
-  font-weight: 600;
 }
 
 .active-player-card__row {
@@ -804,23 +793,6 @@
   text-transform: uppercase;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
-}
-
-.active-player-card__stretch-progress {
-  width: 100%;
-  max-width: 12rem;
-  height: 0.35rem;
-  border-radius: var(--radius-full);
-  background: var(--color-border);
-  overflow: hidden;
-}
-
-.active-player-card__stretch-progress-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--color-accent-bright);
-  box-shadow: 0 0 8px var(--color-accent-glow-md);
-  transition: width 0.15s ease-out;
 }
 
 .active-player-card__value-indicator {

@@ -27,9 +27,6 @@
     "loopFrames": 4238832,
     "sampleRate": 48000
   },
-  "chopin": {
-    "loop": false
-  },
   "city": {
     "loop": true,
     "loopFrames": 8640000,
@@ -59,11 +56,6 @@
     "loop": true,
     "loopFrames": 6416550,
     "sampleRate": 44100
-  },
-  "koshiChime": {
-    "loop": true,
-    "loopFrames": 2856000,
-    "sampleRate": 48000
   },
   "lake": {
     "loop": true,
@@ -95,9 +87,6 @@
     "loopFrames": 7938000,
     "sampleRate": 44100
   },
-  "piano": {
-    "loop": false
-  },
   "scary": {
     "loop": true,
     "loopFrames": 3436360,
@@ -118,11 +107,6 @@
     "loopFrames": 512000,
     "sampleRate": 32000
   },
-  "synthCrows": {
-    "loop": true,
-    "loopFrames": 3840000,
-    "sampleRate": 32000
-  },
   "synthHoot": {
     "loop": true,
     "loopFrames": 5760000,
@@ -133,19 +117,9 @@
     "loopFrames": 640000,
     "sampleRate": 32000
   },
-  "synthOwl": {
-    "loop": true,
-    "loopFrames": 5760000,
-    "sampleRate": 32000
-  },
   "synthRain": {
     "loop": true,
     "loopFrames": 640000,
-    "sampleRate": 32000
-  },
-  "synthStream": {
-    "loop": true,
-    "loopFrames": 448000,
     "sampleRate": 32000
   },
   "synthWind": {

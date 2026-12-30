@@ -12,8 +12,8 @@ export const soundUrl = title => `${SOUND_BASE}/${title}.mp3`;
 
 export const getSoundInfo = title => manifest[title] ?? { loop: false };
 
-/** Every file-based sound (for the offline download). */
-export const ALL_SOUND_URLS = Object.keys(manifest).map(soundUrl);
+/** Every looped or one-shot file (instrument notes: see instruments.js). */
+export const SOUND_FILE_URLS = Object.keys(manifest).map(soundUrl);
 
 const PRIMING_SEARCH_SECONDS = 0.1;
 

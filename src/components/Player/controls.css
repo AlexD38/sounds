@@ -33,6 +33,37 @@
   max-width: 42rem;
   margin: 0 auto;
   padding: 0.25rem 1rem 0.5rem;
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--presence-duration) var(--presence-ease),
+    padding var(--presence-duration) var(--presence-ease),
+    opacity var(--presence-duration) ease;
+}
+
+.now-playing-strip__inner {
+  min-width: 0;
+}
+
+/* First sound in / last one out: the library slides instead of jumping. */
+.now-playing-strip.is-entering .now-playing-strip__inner,
+.now-playing-strip.is-leaving .now-playing-strip__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.now-playing-strip.is-leaving {
+  grid-template-rows: 0fr;
+  padding-block: 0;
+  opacity: 0;
+}
+
+@starting-style {
+  .now-playing-strip.is-entering {
+    grid-template-rows: 0fr;
+    padding-block: 0;
+    opacity: 0;
+  }
 }
 
 .now-playing-strip[hidden] {
@@ -78,7 +109,8 @@
 .now-playing-strip__row {
   display: flex;
   justify-content: safe center;
-  gap: 0.5rem;
+  --row-gap: 0.5rem;
+  gap: var(--row-gap);
   overflow-x: auto;
   padding: 0.6rem 0 0.25rem;
   scrollbar-width: none;
@@ -99,6 +131,56 @@
   border: 1px solid var(--color-accent-strong);
 }
 
+/*
+ * A sound arriving in / leaving the strip or the mixer console: it opens or
+ * closes its own space, so its neighbours glide.
+ */
+.playing-tile,
+.mixer-channel {
+  transition:
+    flex-basis var(--presence-duration) var(--presence-ease),
+    margin var(--presence-duration) var(--presence-ease),
+    padding var(--presence-duration) var(--presence-ease),
+    transform var(--presence-duration) var(--presence-ease),
+    opacity var(--presence-duration) ease;
+}
+
+.playing-tile.is-entering,
+.playing-tile.is-leaving,
+.mixer-channel.is-entering,
+.mixer-channel.is-leaving {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.playing-tile.is-leaving,
+.mixer-channel.is-leaving {
+  flex-basis: 0;
+  margin-right: calc(-1 * var(--row-gap));
+  padding-inline: 0;
+  opacity: 0;
+  transform: translateY(0.75rem) scale(0.85);
+}
+
+@starting-style {
+  .playing-tile.is-entering,
+  .mixer-channel.is-entering {
+    flex-basis: 0;
+    margin-right: calc(-1 * var(--row-gap));
+    padding-inline: 0;
+    opacity: 0;
+    transform: translateY(0.75rem) scale(0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .now-playing-strip,
+  .playing-tile,
+  .mixer-channel {
+    transition: none;
+  }
+}
+
 .playing-tile__drag {
   display: flex;
   flex-direction: column;
@@ -116,6 +198,7 @@
   height: 4.5rem;
   border-radius: var(--radius-full);
   background: conic-gradient(
+    from 180deg,
     var(--color-accent-bright) calc(var(--ratio) * 360deg),
     var(--color-border-strong) 0deg
   );
@@ -228,18 +311,104 @@
   text-overflow: ellipsis;
 }
 
-.sound-controls__music {
+.option-picker {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.6rem;
 }
 
-.sound-controls__music .active-player-card__stretch {
+.option-picker__view {
   flex: 1;
-  width: auto;
-  height: 2.5rem;
-  margin: 0;
+  min-width: 0;
+}
+
+.option-picker__track {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.option-picker__track::-webkit-scrollbar {
+  display: none;
+}
+
+.option-picker__slide {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-text);
+  user-select: none;
+}
+
+.option-picker__slide i {
+  color: var(--color-accent-bright);
+}
+
+.option-picker__dots {
+  display: flex;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.option-picker__dots span {
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: var(--radius-full);
+  background: var(--color-border);
+}
+
+.option-picker__dots .is-active {
+  background: var(--color-accent-bright);
+}
+
+.melody-scales {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.melody-scales__btn {
+  flex: 1 1 auto;
+  min-height: 2.5rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.melody-scales__btn.is-active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-subtle);
+  color: var(--color-warm);
+}
+
+.melody-scales__btn:focus-visible {
+  outline: 2px solid var(--color-accent-bright);
+  outline-offset: 2px;
+}
+
+.melody-credit {
+  margin: 0;
+  font-size: 0.65rem;
+  color: var(--color-text-muted);
+}
+
+.melody-credit a {
+  color: inherit;
 }
 
 .sound-controls__remove {
@@ -381,7 +550,8 @@
   flex-shrink: 0;
   display: flex;
   justify-content: safe center;
-  gap: 0.4rem;
+  --row-gap: 0.4rem;
+  gap: var(--row-gap);
   overflow-x: auto;
   padding: 0.15rem 0.1rem 0.35rem;
   scrollbar-width: none;

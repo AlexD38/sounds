@@ -1,41 +1,3 @@
-import { fetchWithTimeout } from './fetchWithTimeout';
-
-const apiCache = new Map();
-
-/**
- * Look up a Freesound sound through the server-side proxy (api/freesound/[id].js).
- * The API token stays on the server; preview URLs are public.
- */
-export const SearchThatSound = async id => {
-  const key = String(id);
-  if (apiCache.has(key)) return apiCache.get(key);
-  if (!/^\d{1,10}$/.test(key)) return { obj: {} };
-
-  try {
-    const response = await fetchWithTimeout(
-      `/api/freesound/${encodeURIComponent(key)}`
-    );
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
-    if (!data?.url) return { obj: {} };
-
-    const result = {
-      obj: {
-        id: data.id,
-        url: data.url,
-        title: data.title,
-        image: data.image,
-        author: data.author,
-      },
-    };
-    apiCache.set(key, result);
-    return result;
-  } catch (error) {
-    if (import.meta.env.DEV) console.warn('Freesound lookup failed:', error);
-    return { obj: {} };
-  }
-};
-
 // Petit générateur Perlin 1D
 export function perlinNoise(x) {
   const xi = Math.floor(x) & 255;
@@ -79,16 +41,3 @@ const p = new Array(512).fill(0).map((_, i) => {
   ];
   return perm[i % 256];
 });
-
-export const makePlaylist = arrayOfIds => {
-  // Create a copy to avoid modifying the original array from the config
-  const shuffled = [...arrayOfIds];
-
-  // Shuffle the array using the Fisher-Yates algorithm
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-
-  return shuffled;
-};

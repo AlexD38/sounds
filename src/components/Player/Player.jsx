@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import '../../App.css';
 import { Context } from '../../context/context';
 import { createEngine, FADE_IN_SECONDS } from '../../audio/engines/PlayerEngine';
+import { DEFAULT_MELODY_PARAMS } from '../../audio/melodyComposer';
 import { clampRoom } from '../../audio/impulseResponse';
 import { getMasterBusSnapshot, resumeSharedAudioContext } from '../../utils/masterBus';
 import { formatPlayerLabel } from '../../utils/formatPlayerLabel';
@@ -15,8 +16,16 @@ import {
   WIND_LAYER_SLIDERS,
 } from '../../utils/windCreator';
 import { registerPlayerSituation } from '../../store/mixStore';
+import {
+  registerPlayer,
+  stopSiblings,
+  syncTileOwner,
+  useIsTileOwner,
+} from '../../store/variantStore';
 import { notify } from '../../store/notifications';
 import { openControls, selectControls, useControls } from '../../store/controlsStore';
+import { getSoundGroup } from '../../ref/soundGroups';
+import { usePresence } from '../../utils/presence';
 import { SOUND_ORDER } from '../../utils/soundOrder';
 import { PlayerTitle } from '../PlayerTitle/PlayerTitle';
 import { BAND_FILTER_GAP, BAND_FILTER_MAX, BAND_FILTER_MIN } from './BandFilterSlider';
@@ -60,7 +69,7 @@ function initialParams(sound, band) {
     speed: 1,
     reverb: 0.3,
     room: 2.5,
-    stretch: false,
+    melody: { ...DEFAULT_MELODY_PARAMS },
     bowlInterval: 5000,
     wind: mergeWindParams(DEFAULT_WIND_PARAMS),
   };
@@ -77,7 +86,7 @@ function toSnapshot(sound, params, isPlaying) {
     pan: params.pan,
     width: params.width,
     ...(sound.kind === 'wind' ? { windParams: serializeWindParams(params.wind) } : {}),
-    ...(sound.kind === 'music' ? { stretch: params.stretch } : {}),
+    ...(sound.kind === 'melody' ? { melody: params.melody } : {}),
   };
 }
 
@@ -92,7 +101,7 @@ function paramsFromEntry(entry, current, band) {
     speed: entry.speed ?? 1,
     pan: entry.pan ?? current.pan,
     width: entry.width ?? current.width,
-    stretch: entry.stretch ?? current.stretch,
+    melody: entry.melody ?? current.melody,
     wind: entry.windParams ? mergeWindParams(entry.windParams) : current.wind,
   };
 }
@@ -117,7 +126,8 @@ function windIndicator(next, key) {
 const valueOf = e => parseFloat(e?.currentTarget?.value ?? e);
 
 /**
- * One sound tile. UI + snapshot bookkeeping only: all audio work happens in
+ * One sound: its library tile (shared by the variants of a group, see
+ * src/ref/soundGroups.js) and its controls. UI + snapshot bookkeeping only: all audio work happens in
  * its engine (src/audio/engines/PlayerEngine.js).
  */
 function Player({ sound }) {
@@ -127,7 +137,7 @@ function Player({ sound }) {
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [params, setParamsState] = useState(() => initialParams(sound, band));
-  const [ui, setUi] = useState({ isLoading: false, stretchPreparing: false, stretchProgress: 0 });
+  const [ui, setUi] = useState({ isLoading: false });
   const [indicator, setIndicator] = useState({ text: '', visible: false });
   const [muted, setMuted] = useState(false);
   const [targets, setTargets] = useState(null);
@@ -136,6 +146,8 @@ function Player({ sound }) {
   const layout = useControls(s => s.layout);
   const sheetOpen = useControls(s => s.open);
   const isSelected = useControls(s => s.selected === title);
+  const ownsTile = useIsTileOwner(title);
+  const presence = usePresence(isPlaying);
 
   const paramsRef = useRef(params);
   const playingRef = useRef(false);
@@ -156,6 +168,7 @@ function Player({ sound }) {
   const publish = useCallback(
     (playing = playingRef.current, p = paramsRef.current) => {
       registerPlayerSituation(title, toSnapshot(sound, p, playing));
+      syncTileOwner(title);
     },
     [sound, title]
   );
@@ -220,12 +233,27 @@ function Player({ sound }) {
         await resumeSharedAudioContext();
         return;
       }
+      stopSiblings(title);
       stopPlayback();
       return;
     }
     await resumeSharedAudioContext();
     startPlayback();
   };
+
+  // Lets another variant of the same tile hand over to this one.
+  useEffect(
+    () =>
+      registerPlayer(title, {
+        getParams: () => paramsRef.current,
+        start: patch => {
+          setParams({ ...paramsRef.current, ...patch });
+          startPlayback();
+        },
+        stop: stopPlayback,
+      }),
+    [title, setParams, startPlayback, stopPlayback]
+  );
 
   // Mix loads (moods, saved mixes, evolve, shared links…)
   useEffect(() => {
@@ -335,17 +363,10 @@ function Player({ sound }) {
       const merged = mergeWindParams(next);
       update({ wind: merged }, en => en.setWind?.(merged), windIndicator(merged, key));
     },
-    onStretch: async () => {
-      const next = !paramsRef.current.stretch;
-      update({ stretch: next }, null, next ? 'Stretch on' : 'Stretch off');
-      try {
-        await getEngine().setStretch(next);
-      } catch (err) {
-        notify(err?.message || 'Stretch failed', { kind: 'error' });
-        update({ stretch: false }, en => en.setStretch(false));
-      }
+    onMelody: (patch, label) => {
+      const melody = { ...paramsRef.current.melody, ...patch };
+      update({ melody }, en => en.setMelody?.(melody), label);
     },
-    onNext: () => getEngine().next?.(),
     onRemove: () => stopPlayback(),
     onCommit: () => publish(),
   };
@@ -364,47 +385,48 @@ function Player({ sound }) {
   }, [layout, muted]);
 
   const order = SOUND_ORDER.get(title) ?? 0;
+  const tileLabel = getSoundGroup(title)?.label ?? formatPlayerLabel(title);
   const controlProps = { sound, params, ui, handlers };
 
   return (
     <>
-      <button
-        type="button"
-        className={`player-container${isPlaying ? ' is-active' : ''}${
-          isPlaying && params.stretch ? ' is-stretched' : ''
-        }`}
-        onClick={handleTileClick}
-        aria-pressed={isPlaying}
-        aria-label={`${formatPlayerLabel(title)}${isPlaying ? ', playing' : ''}`}
-      >
-        <span className="player-card__head">
-          <span className="player-card__icon-wrap">
-            <PlayerTitle title={title} isPlaying={isPlaying} />
+      {ownsTile && (
+        <button
+          type="button"
+          className={`player-container${isPlaying ? ' is-active' : ''}`}
+          onClick={handleTileClick}
+          aria-pressed={isPlaying}
+          aria-label={`${tileLabel}${isPlaying ? ', playing' : ''}`}
+        >
+          <span className="player-card__head">
+            <span className="player-card__icon-wrap">
+              <PlayerTitle title={title} isPlaying={isPlaying} />
+            </span>
+            <span className="player-card__label">{tileLabel}</span>
           </span>
-          <span className="player-card__label">{formatPlayerLabel(title)}</span>
-        </span>
-        {isPlaying && (
-          <span
-            className={`player-card__active-dot${
-              params.stretch ? ' player-card__active-dot--stretch' : ''
-            }`}
-            aria-hidden="true"
-          />
-        )}
-        {isPlaying && ui.isLoading && (
-          <span className="player-card__loading">
-            <Loader size="sm" label={`Loading ${formatPlayerLabel(title)}`} />
-          </span>
-        )}
-      </button>
-      {isPlaying &&
+          {isPlaying && (
+            <span className="player-card__active-dot" aria-hidden="true" />
+          )}
+          {isPlaying && ui.isLoading && (
+            <span className="player-card__loading">
+              <Loader size="sm" label={`Loading ${formatPlayerLabel(title)}`} />
+            </span>
+          )}
+        </button>
+      )}
+      {presence.mounted &&
         layout === 'focus' &&
         targets?.strip &&
         createPortal(
-          <PlayingTile {...controlProps} order={order} onOpen={() => openControls(title)} />,
+          <PlayingTile
+            {...controlProps}
+            order={order}
+            presence={presence}
+            onOpen={() => openControls(title)}
+          />,
           targets.strip
         )}
-      {isPlaying &&
+      {presence.mounted &&
         layout === 'mixer' &&
         sheetOpen &&
         targets?.channels &&
@@ -414,6 +436,7 @@ function Player({ sound }) {
             order={order}
             muted={muted}
             selected={isSelected}
+            presence={presence}
             onSelect={() => selectControls(title)}
             onToggleMute={toggleMute}
           />,

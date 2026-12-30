@@ -10,7 +10,7 @@
  *   BowlEngine   – one-shot strikes scheduled on the audio clock
  *   NoiseEngine  – AudioWorklet noise (white / pink / brown / soft)
  *   WindEngine   – procedural multi-layer wind (src/utils/windCreator.js)
- *   MusicEngine  – playlist with crossfades, reverb and Paulstretch
+ *   MelodyEngine  – generated melodies on a sampled instrument (src/audio/melodySampler.js)
  */
 import {
   getSharedAudioContext,
@@ -18,15 +18,14 @@ import {
   resumeIfNotPaused,
   unregisterVoice,
 } from '../../utils/masterBus';
-import { perlinNoise, makePlaylist, SearchThatSound } from '../../utils/utils';
+import { perlinNoise } from '../../utils/utils';
 import { cacheManager } from '../../utils/cacheManager';
+import { INSTRUMENTS } from '../../ref/instruments';
 import { computeLoopBounds, soundUrl } from '../../ref/sounds';
-import { hasFreesoundApiKey, LOCAL_MUSIC_TRACKS } from '../../ref/localMusic';
 import { createNoiseSource } from '../noise';
 import { createStrikeScheduler } from '../strikeScheduler';
 import { getImpulseResponse } from '../impulseResponse';
-import { PlaybackClock } from '../playbackClock';
-import { stretchAudioBuffer } from '../../utils/stretchBuffer';
+import { createMelodySampler, loadInstrument, releaseInstrument } from '../melodySampler';
 import {
   buildWindLayerGraph,
   disconnectWindLayerGraph,
@@ -40,11 +39,12 @@ import { buildStrip, disconnectStrip, holdAt, rampParam, setParamSmooth } from '
 
 export const FADE_IN_SECONDS = 2.5;
 export const FADE_OUT_SECONDS = 2.5;
-export const MUSIC_CROSSFADE_SECONDS = 2.5;
 const BUFFER_RELEASE_MS = 60_000;
 const BAND_GAP = 50;
 const PERLIN_TICK_MS = 40;
 const ROOM_DEBOUNCE_MS = 200;
+const MELODY_DEBOUNCE_MS = 250;
+const INSTRUMENT_FADE_SECONDS = 1.2;
 
 const positive = (value, fallback) =>
   typeof value === 'number' && value > 0 ? value : fallback;
@@ -93,7 +93,7 @@ class BaseEngine {
 
   /**
    * Strip options. Every player carries a default `reverb` param, but only
-   * engines with `hasReverb` (music) may get a convolver send — otherwise
+   * engines with `hasReverb` may get a convolver send — otherwise
    * samples and noises would pick up an unwanted reverb tail.
    */
   stripOptions() {
@@ -329,10 +329,6 @@ export class SampleEngine extends BaseEngine {
     // `raw` samples are played as is: no breathing, native stereo kept.
     this.raw = Boolean(options.raw);
     this.usesPerlin = !this.raw;
-    // Optional reverb send, for samples flagged `reverb` in the catalogue.
-    this.hasReverb = Boolean(options.reverb);
-    // Start somewhere inside the loop instead of always on its first bar.
-    this.randomStart = Boolean(options.randomStart);
     this.url = options.url ?? soundUrl(title);
     this.buffer = null;
     this.releaseTimer = null;
@@ -362,11 +358,7 @@ export class SampleEngine extends BaseEngine {
     }
     source.playbackRate.setValueAtTime(this.params.speed ?? 1, ctx.currentTime);
     source.connect(strip.input);
-    let offset = bounds?.loopStart ?? 0;
-    if (this.randomStart && bounds) {
-      offset += Math.random() * (bounds.loopEnd - bounds.loopStart);
-    }
-    source.start(0, offset);
+    source.start(0, bounds?.loopStart ?? 0);
     strip.sources.push(source);
     return strip;
   }
@@ -520,227 +512,124 @@ export class WindEngine extends BaseEngine {
 
 // ---------------------------------------------------------------------------
 
-export class MusicEngine extends BaseEngine {
+/** Endless generated melody: src/audio/melodyComposer.js picks the notes. */
+export class MelodyEngine extends BaseEngine {
   constructor(title, options) {
     super(title, options);
     this.hasReverb = true;
-    this.playlist = [];
-    this.index = 0;
-    this.currentBuffer = null;
-    this.preloaded = null; // { url, stretch, promise }
-    this.clock = null;
-    this.monitor = null;
-    this.advancing = false;
+    this.instrument = null; // id of the loaded one; the wanted one is in params
+    this.samples = null;
+    this.releaseTimer = null;
+    this.retuneTimer = null;
   }
 
-  async resolvePlaylist(generation) {
-    if (this.playlist.length > 0) return;
-    const ids = hasFreesoundApiKey() ? makePlaylist(this.params.apiIds ?? []) : [];
-    const tracks = [];
-    for (const id of ids) {
-      const { obj } = await SearchThatSound(id);
-      if (!this.isCurrent(generation)) return;
-      if (obj?.url) tracks.push({ id: String(id), title: obj.title, author: obj.author, url: obj.url });
+  /** Real stereo recordings: the width stage would downmix them to mono. */
+  stripOptions() {
+    return { ...super.stripOptions(), panOnly: true };
+  }
+
+  async prepare() {
+    // Loop: another instrument may be picked while this one loads.
+    while (!this.samples || this.instrument !== this.params.melody.instrument) {
+      const id = this.params.melody.instrument;
+      this.samples = await loadInstrument(this.ctx, INSTRUMENTS[id]);
+      this.instrument = id;
     }
-    if (tracks.length === 0) {
-      tracks.push(...LOCAL_MUSIC_TRACKS);
-      notify(
-        hasFreesoundApiKey()
-          ? 'Freesound unavailable — playing the local piano library'
-          : 'Playing the local piano library',
-        { kind: 'music', duration: 4000 }
-      );
-    }
-    this.playlist = tracks;
-    this.index = 0;
-  }
-
-  get track() {
-    return this.playlist[this.index] ?? null;
-  }
-
-  async loadTrack(track, { report = true } = {}) {
-    let buffer = await cacheManager.decodeFromUrl(track.url, this.ctx);
-    if (this.params.stretch) {
-      if (report) this.onChange({ stretchPreparing: true, stretchProgress: 0 });
-      try {
-        buffer = await stretchAudioBuffer(this.ctx, buffer, {
-          cacheKey: track.url,
-          onProgress: report ? pct => this.onChange({ stretchProgress: pct }) : undefined,
-        });
-      } finally {
-        if (report) this.onChange({ stretchPreparing: false });
-      }
-    }
-    return buffer;
-  }
-
-  async prepare(generation) {
-    await this.resolvePlaylist(generation);
-    if (!this.isCurrent(generation)) return;
-    const track = this.track;
-    if (!track) throw new Error('No music available');
-    this.currentBuffer = await this.loadTrack(track);
-    this.announce(track);
-  }
-
-  announce(track) {
-    if (!String(track.id).includes('local')) {
-      notify(`Now playing "${track.title}" by ${track.author}`, { kind: 'music' });
-    }
-  }
-
-  buildTrackStrip(buffer) {
-    const ctx = this.ctx;
-    const strip = buildStrip(ctx, this.stripOptions());
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.loop = false;
-    source.playbackRate.setValueAtTime(this.params.speed ?? 1, ctx.currentTime);
-    source.connect(strip.input);
-    source.start();
-    strip.sources.push(source);
-    strip.clock = new PlaybackClock(ctx, buffer.duration, this.params.speed ?? 1);
-    source.onended = () => {
-      // Safety net if the timer-based advance was throttled (background tab).
-      if (this.strip === strip && this.playing) this.advance();
-    };
-    return strip;
   }
 
   async build() {
-    const strip = this.buildTrackStrip(this.currentBuffer);
-    this.startMonitor();
-    this.preloadNext();
+    const strip = buildStrip(this.ctx, this.stripOptions());
+    const sampler = createMelodySampler({
+      ctx: this.ctx,
+      instrument: INSTRUMENTS[this.instrument],
+      samples: this.samples,
+      destination: strip.input,
+      params: this.params.melody,
+    });
+    strip.sampler = sampler;
+    strip.instrument = this.instrument;
+    strip.extraDisconnect = () => sampler.stop();
     return strip;
   }
 
-  /** Watch the audio clock and crossfade shortly before the track ends. */
-  startMonitor() {
-    clearInterval(this.monitor);
-    this.monitor = setInterval(() => {
-      const clock = this.strip?.clock;
-      if (!clock || !this.playing || this.advancing) return;
-      const remaining = clock.remaining();
-      const lead = Math.min(MUSIC_CROSSFADE_SECONDS, Math.max(0.8, clock.duration * 0.15));
-      if (remaining <= lead + 30) this.preloadNext();
-      if (remaining <= lead) this.advance();
-    }, 500);
+  /** Keep the first note's attack, unless a mix asks for a longer fade. */
+  fadeIn(seconds) {
+    super.fadeIn(seconds > FADE_IN_SECONDS ? seconds : 0.05);
   }
 
-  onStop() {
-    clearInterval(this.monitor);
-    this.monitor = null;
-    this.preloaded = null;
-    this.advancing = false;
-  }
-
-  nextIndex() {
-    return this.playlist.length ? (this.index + 1) % this.playlist.length : 0;
-  }
-
-  preloadNext() {
-    const next = this.playlist[this.nextIndex()];
-    if (!next) return;
-    const stretch = Boolean(this.params.stretch);
-    if (this.preloaded?.url === next.url && this.preloaded.stretch === stretch) return;
-    const promise = this.loadTrack(next, { report: false });
-    promise.catch(() => {});
-    this.preloaded = { url: next.url, stretch, promise };
-  }
-
-  /** Crossfade to `buffer` (same strip settings), retiring the current one. */
-  crossfadeTo(buffer) {
-    const outgoing = this.strip;
-    const strip = this.buildTrackStrip(buffer);
-    this.strip = strip;
-    rampParam(strip.dry.gain, this.dryTarget(), this.ctx, MUSIC_CROSSFADE_SECONDS);
-    rampParam(strip.wet.gain, this.wetTarget(), this.ctx, MUSIC_CROSSFADE_SECONDS);
-    if (outgoing) {
-      if (outgoing.sources[0]) outgoing.sources[0].onended = null;
-      this.retire(outgoing, MUSIC_CROSSFADE_SECONDS);
-    }
-  }
-
-  async advance() {
-    if (!this.playing || this.advancing || this.playlist.length === 0) return;
-    this.advancing = true;
-    const generation = this.generation;
+  /** Load the wanted instrument while the current one plays, then crossfade. */
+  async switchInstrument() {
+    const { generation } = this;
+    const previous = this.instrument;
     try {
-      const nextIdx = this.nextIndex();
-      const track = this.playlist[nextIdx];
-      const stretch = Boolean(this.params.stretch);
-      let buffer;
-      if (this.preloaded?.url === track.url && this.preloaded.stretch === stretch) {
-        buffer = await this.preloaded.promise;
-      } else {
-        this.onChange({ isLoading: true });
-        buffer = await this.loadTrack(track);
-      }
-      this.preloaded = null;
-      if (!this.isCurrent(generation) || !this.playing) return;
-      this.index = nextIdx;
-      this.currentBuffer = buffer;
-      this.crossfadeTo(buffer);
-      this.announce(track);
-      this.preloadNext();
+      await this.prepare();
     } catch (err) {
-      console.error('[music] advance failed', err);
-      notify('Could not load the next track', { kind: 'error' });
-    } finally {
-      this.advancing = false;
-      this.onChange({ isLoading: false });
+      console.error('[melody] instrument failed to load', err);
+      notify('Could not load this instrument', { kind: 'error' });
+      return;
     }
+    // Stopped meanwhile, or another call already made the switch.
+    if (!this.isCurrent(generation) || !this.strip) return;
+    if (this.strip.instrument === this.instrument) return;
+    const strip = await this.build();
+    this.retire(this.strip, INSTRUMENT_FADE_SECONDS);
+    this.strip = strip;
+    this.fadeIn(0);
+    if (previous !== this.instrument) releaseInstrument(INSTRUMENTS[previous]);
   }
 
-  /** User "next" button. */
-  next() {
-    return this.advance();
-  }
-
-  async setStretch(enabled) {
-    this.params.stretch = Boolean(enabled);
-    this.preloaded = null;
-    const track = this.track;
-    if (!this.playing || !this.strip || !track) return;
-    const generation = this.generation;
-    this.onChange({ isLoading: true });
-    try {
-      const buffer = await this.loadTrack(track);
-      if (!this.isCurrent(generation) || !this.playing) return;
-      this.currentBuffer = buffer;
-      this.crossfadeTo(buffer);
-      this.preloadNext();
-    } finally {
-      this.onChange({ isLoading: false });
-    }
-  }
-
-  setSpeed(value) {
-    super.setSpeed(value);
-    this.strip?.clock?.setRate(value);
+  /** Debounced: the density slider fires on every step. */
+  setMelody(melody) {
+    this.params.melody = melody;
+    clearTimeout(this.retuneTimer);
+    this.retuneTimer = setTimeout(() => {
+      if (!this.strip) return;
+      if (this.strip.instrument !== this.params.melody.instrument) this.switchInstrument();
+      else this.strip.sampler.setParams(this.params.melody);
+    }, MELODY_DEBOUNCE_MS);
   }
 
   transitionTo(params, seconds) {
+    const before = this.params.melody;
     super.transitionTo(params, seconds);
-    this.strip?.clock?.setRate(this.params.speed ?? 1);
+    const after = this.params.melody;
+    if (Object.keys(after).some(key => before[key] !== after[key])) this.setMelody(after);
+  }
+
+  onStop() {
+    clearTimeout(this.retuneTimer);
+  }
+
+  /** Free the decoded notes a while after stopping (up to ~50 MB). */
+  scheduleRelease() {
+    this.cancelRelease();
+    this.releaseTimer = setTimeout(() => this.releaseNow(), BUFFER_RELEASE_MS);
+  }
+
+  cancelRelease() {
+    clearTimeout(this.releaseTimer);
+    this.releaseTimer = null;
+  }
+
+  releaseNow() {
+    if (this.playing) return;
+    this.cancelRelease();
+    this.samples = null;
+    Object.values(INSTRUMENTS).forEach(releaseInstrument);
   }
 }
 
 // ---------------------------------------------------------------------------
 
 /**
- * @param {{ title: string, kind: string, color?: string, stereo?: boolean, apiIds?: number[] }} sound
+ * @param {{ title: string, kind: string, color?: string, stereo?: boolean }} sound
  */
 export function createEngine(sound, options) {
   switch (sound.kind) {
     case 'wind':
       return new WindEngine(sound.title, options);
-    case 'music':
-      return new MusicEngine(sound.title, {
-        ...options,
-        params: { ...options.params, apiIds: sound.apiIds },
-      });
+    case 'melody':
+      return new MelodyEngine(sound.title, options);
     case 'bowl':
       return new BowlEngine(sound.title, options);
     case 'noise':
@@ -753,8 +642,6 @@ export function createEngine(sound, options) {
     default:
       return new SampleEngine(sound.title, {
         ...options,
-        reverb: sound.reverb,
-        randomStart: sound.randomStart,
         raw: sound.raw,
       });
   }

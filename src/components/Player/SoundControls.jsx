@@ -1,10 +1,13 @@
 import { formatPlayerLabel } from '../../utils/formatPlayerLabel';
 import { MAX_ROOM_SECONDS } from '../../audio/impulseResponse';
+import { INSTRUMENT_OPTIONS } from '../../ref/instruments';
 import { setControlsTab, useControls } from '../../store/controlsStore';
 import { PlayerTitle } from '../PlayerTitle/PlayerTitle';
 import { Loader } from '../Loader/Loader';
 import { BandFilterSlider } from './BandFilterSlider';
 import { DragControl } from './DragControl';
+import { MelodyControls } from './MelodyControls';
+import { OptionPicker } from './OptionPicker';
 import { SliderRow } from './SliderRow';
 import { WindCreatorSliders } from './WindCreatorSliders';
 
@@ -13,9 +16,8 @@ import { volumePercent } from '../../utils/volume';
 /** Settings of one sound, grouped into tabs (volume excluded). */
 function controlGroups({ sound, params, band, handlers }) {
   const { kind } = sound;
-  const isMusic = kind === 'music';
+  const isMelody = kind === 'melody';
   const isBowl = kind === 'bowl';
-  const hasReverb = isMusic || Boolean(sound.reverb);
 
   if (kind === 'wind') {
     return [
@@ -27,7 +29,16 @@ function controlGroups({ sound, params, band, handlers }) {
     ];
   }
 
-  const groups = [
+  const groups = [];
+  if (isMelody) {
+    groups.push({
+      id: 'melody',
+      label: 'Melody',
+      content: <MelodyControls params={params.melody} handlers={handlers} />,
+    });
+  }
+
+  groups.push(
     {
       id: 'tone',
       label: 'Tone',
@@ -53,7 +64,7 @@ function controlGroups({ sound, params, band, handlers }) {
         </div>
       ),
     },
-  ];
+  );
 
   const space = [];
   if (!isBowl) {
@@ -88,7 +99,7 @@ function controlGroups({ sound, params, band, handlers }) {
       />
     );
   }
-  if (hasReverb) {
+  if (isMelody) {
     space.push(
       <SliderRow
         key="reverb"
@@ -199,67 +210,13 @@ function ControlTabs({ title, groups }) {
   );
 }
 
-function CardLoader({ ui }) {
+function CardLoader() {
   return (
     <div className="active-player-card__loader-wrap" role="status" aria-live="polite">
       <Loader size="lg" />
       <span className="active-player-card__loader-label">
-        {ui.stretchPreparing ? `Stretching… ${ui.stretchProgress}%` : 'Loading…'}
+        Loading…
       </span>
-      {ui.stretchPreparing && (
-        <div
-          className="active-player-card__stretch-progress"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={ui.stretchProgress}
-        >
-          <div
-            className="active-player-card__stretch-progress-fill"
-            style={{ width: `${ui.stretchProgress}%` }}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
-
-function MusicActions({ params, ui, handlers }) {
-  return (
-    <div className="sound-controls__music">
-      <button
-        type="button"
-        className={`player-control-btn active-player-card__stretch${
-          params.stretch ? ' player-control-btn--active' : ''
-        }`}
-        disabled={ui.stretchPreparing}
-        onClick={handlers.onStretch}
-        aria-pressed={params.stretch}
-        aria-busy={ui.stretchPreparing}
-        title="Paulstretch: turn the music into a slow, airy texture"
-      >
-        {ui.stretchPreparing ? (
-          <Loader size="sm" />
-        ) : (
-          <i className="fa-solid fa-wave-square" aria-hidden="true" />
-        )}
-        <span className="active-player-card__stretch-label">
-          {ui.stretchPreparing
-            ? `Stretching… ${ui.stretchProgress}%`
-            : params.stretch
-              ? 'Stretched'
-              : 'Stretch'}
-        </span>
-      </button>
-      <button
-        type="button"
-        className="player-control-btn"
-        onClick={handlers.onNext}
-        aria-label="Next track"
-        title="Next track"
-      >
-        <i className="fa-solid fa-forward" aria-hidden="true" />
-      </button>
     </div>
   );
 }
@@ -309,9 +266,17 @@ export function SoundControls({ sound, params, band, ui, indicator, handlers, va
       )}
 
       {ui.isLoading ? (
-        <CardLoader ui={ui} />
+        <CardLoader />
       ) : (
         <>
+          {sound.kind === 'melody' && (
+            <OptionPicker
+              name="Instrument"
+              options={INSTRUMENT_OPTIONS}
+              value={params.melody.instrument}
+              onSelect={instrument => handlers.onMelody({ instrument })}
+            />
+          )}
           {!isMixer && (
             <DragControl
               className={`volume-fader${pct < 34 ? ' is-low' : ''}${pct >= 88 ? ' is-full' : ''}`}
@@ -334,7 +299,6 @@ export function SoundControls({ sound, params, band, ui, indicator, handlers, va
               </span>
             </DragControl>
           )}
-          {sound.kind === 'music' && <MusicActions params={params} ui={ui} handlers={handlers} />}
           <ControlTabs title={sound.title} groups={controlGroups({ sound, params, band, handlers })} />
         </>
       )}

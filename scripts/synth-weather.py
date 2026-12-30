@@ -190,24 +190,6 @@ def rain_light_loop(dur=20.0):
     return normalize(out, 0.6)
 
 
-def stream_loop(dur=14.0):
-    """Ruisseau : murmure continu, clair et léger, et beaucoup de petites bulles qui chantent."""
-    n = int(dur * SR)
-    run = spectral_noise(n, band(400, 2600, 1.6), 2)
-    out = 0.3 * run * smooth_lfo(n, 18, 0.5)
-    low = spectral_noise(n, band(140, 520, 1.5), 2)
-    out += 0.3 * low * smooth_lfo(n, 11, 0.7) ** 2
-    for c in range(2):
-        for _ in range(int(dur * 26)):
-            f0 = rng.uniform(380, 1500)
-            d = rng.uniform(0.025, 0.08)
-            t = t_axis(d)
-            f = f0 * (1 + 1.8 * t / d * rng.uniform(0.1, 0.6))
-            b = tone(f, np.exp(-t / (d / 3.2)) * np.clip(t / 0.002, 0, 1))
-            place(out[c], b, int(rng.uniform(0, n)), gain=rng.uniform(0.04, 0.2))
-    return normalize(out, 0.6)
-
-
 def crickets_loop(dur=16.0):
     """Grillons la nuit : plusieurs chanteurs (chirps de 3-4 impulsions) et un fond de trilles lointaines."""
     n = int(dur * SR)
@@ -361,57 +343,13 @@ def owl_hoot():
                 hoo(0.1, f * 0.98, f * 0.97), 0.05, hoo(0.95, f, f * 0.92, trem=9)])
 
 
-def owl_kewick():
-    """Hulotte femelle : « kiwitt »."""
-    t = t_axis(0.3)
-    f = 1700 - 500 * (t / 0.3) + 250 * np.sin(np.pi * t / 0.3)
-    a = env(len(t), 0.02, 0.15)
-    s = tone(f, a, ((1, 1.0), (2, 0.35), (3, 0.12)))
-    s += 0.12 * filt(rng.normal(size=len(t)), band(1200, 3500)) * a
-    return seq([s, 0.25, s * 0.7])
-
-
-def kraa(d, f0, rough=0.55):
-    """Un « kraa » de corbeau : voix rauque et nasale, la hauteur qui monte puis retombe."""
-    t = t_axis(d)
-    x = t / d
-    f = f0 * (0.92 + 0.22 * np.sin(np.pi * np.clip(x * 1.3, 0, 1)) - 0.12 * x)
-    a = env(len(t), 0.012, d * 0.55, 1.3)
-    a = a * (1 - rough * (0.5 + 0.5 * np.sin(TAU * rng.uniform(70, 95) * t)))   # le grain rauque
-    s = tone(f, a, ((1, 0.7), (2, 1.0), (3, 0.85), (4, 0.6), (5, 0.42), (6, 0.3), (7, 0.18), (9, 0.08)))
-    s = filt(s, band(500, 2800, 1.5))
-    s += 0.18 * filt(rng.normal(size=len(t)), band(900, 3500)) * a
-    return s
-
-
-def crow_caw():
-    """« Kraa… kraa kraa » : deux ou trois croassements, un peu adoucis (corbeau cosy, pas de film d'horreur)."""
-    f = rng.uniform(380, 450)
-    parts = []
-    for i in range(int(rng.integers(2, 4))):
-        parts += [kraa(rng.uniform(0.2, 0.3), f * rng.uniform(0.95, 1.05)), rng.uniform(0.12, 0.22)]
-    return seq(parts[:-1])
-
-
-def crow_wings():
-    """Battements d'ailes à l'envol : quatre ou cinq « frrt » de plumes, de plus en plus légers."""
-    parts = []
-    for i in range(int(rng.integers(4, 6))):
-        d = rng.uniform(0.07, 0.1)
-        n = int(d * SR)
-        puff = filt(rng.normal(size=n), band(250, 2400, 1.5)) * env(n, 0.015, d * 0.7, 1.5) * (1.0 - 0.15 * i)
-        parts += [puff, rng.uniform(0.04, 0.07)]
-    return seq(parts[:-1])
-
-
 # --- animal loops ------------------------------------------------------------
 # The game plays these calls one by one, at random (scripts/ambience.gd: _bird,
-# _owl, raven). Here the same draws (spacing, volume, pitch, position) are laid out
+# _owl). Here the same draws (spacing, volume, pitch, position) are laid out
 # over a long loop.
 
 BIRDS = [bird_tit, bird_tit, bird_finch, bird_finch, bird_blackbird, bird_blackbird,
          bird_robin, bird_robin, bird_sparrow, bird_dove, bird_cuckoo]
-OWLS = [owl_hoot, owl_hoot, owl_kewick]
 BIRD_ACTIVITY = 0.7  # 0 to 1; in the game: 0.42 by day, 1 at dawn
 
 
@@ -441,36 +379,15 @@ def birds_loop(dur=120.0):
     return normalize(out, 0.6)
 
 
-def owl_loop(dur=180.0, owls=OWLS):
-    """An owl further off in the forest, every 25 to 60 s. The first call comes
+def hoot_loop(dur=180.0):
+    """An owl hooting further off in the forest, every 25 to 60 s. The first call comes
     right away, so that starting the player is heard."""
     out = np.zeros((2, int(dur * SR)))
     t = 0.5
     while t < dur - 25:
-        call = owls[int(rng.integers(len(owls)))]()
-        call = normalize(reverb(normalize(call), 0.9, 0.45, 3000), 0.7)
+        call = normalize(reverb(normalize(owl_hoot()), 0.9, 0.45, 3000), 0.7)
         place_call(out, call, t, (-13, -8), 0.03, (14, 24))
         t += rng.uniform(25, 60)
-    return normalize(out, 0.6)
-
-
-def hoot_loop():
-    """The hooting call alone ("hooo... hoo-hoo-hoooo"), rare in owl_loop."""
-    return owl_loop(owls=[owl_hoot])
-
-
-def crows_loop(dur=120.0):
-    """A few crows in a field: in the game each one caws every 25 to 70 s, so
-    about four of them here. Now and then one takes off (wing beats)."""
-    out = np.zeros((2, int(dur * SR)))
-    t = 0.5
-    while t < dur - 6:
-        call = normalize(reverb(normalize(crow_caw()), 0.5, 0.25), 0.7)
-        place_call(out, call, t, (-13, -9), 0.1, (5, 14))
-        if rng.random() < 0.25:
-            wings = normalize(reverb(normalize(crow_wings()), 0.25, 0.1), 0.6)
-            place_call(out, wings, t + len(call) / SR + rng.uniform(0.3, 1.5), (-14, -10), 0.1, (5, 14))
-        t += rng.uniform(25, 70) / 4
     return normalize(out, 0.6)
 
 
@@ -480,12 +397,9 @@ SOUNDS = {
     'synthWind': wind_loop,
     'synthRain': rain_loop,
     'synthLightRain': rain_light_loop,
-    'synthStream': stream_loop,
     'synthCrickets': crickets_loop,
     'synthBirds': birds_loop,
-    'synthOwl': owl_loop,
     'synthHoot': hoot_loop,
-    'synthCrows': crows_loop,
 }
 
 
